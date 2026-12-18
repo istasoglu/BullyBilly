@@ -79,5 +79,39 @@ for(const hz of [30,60,100,120]){
  assert.ok(babble.filter(s=>s.syllable).length>=5,'syllables follow the shake '+babble.filter(s=>s.syllable).length)
  assert.ok(shake.slice(-Math.round(hz*.35)).every(s=>s.mode!=='babble'),'stops when the shake stops')
  cases+=3
+ // ---- takeoff, live turn, screen-up start ----
+ function launch(signal,secs=2.4){
+   const cues=[],live=[],sent=[]
+   const d=new Detector((k,v)=>sent.push([k,v.name,v.flat]),(k,v)=>cues.push([k,v,d.last]))
+   d.live=s=>live.push(s)
+   for(let i=0;i<secs*hz;i++){const [g,y=0,z=0,x=0,up=1,lin=0]=signal(i/hz);d.sample(1000*i/hz,g,[x,y,z],lin,up)}
+   return {cues,live,sent}
+ }
+ // A kickflip thrown screen up: one takeoff pip right away, the screen turns with it.
+ {
+   const {cues,live,sent}=launch(t=>t<.3?hand(t):t<.7?[.1,-900]:hand(t))
+   const offs=cues.filter(c=>c[0]==='takeoff')
+   check(offs.length,1,'one takeoff per throw '+hz)
+   assert.ok(offs[0][2]-300<=60+1000/hz,'takeoff pip comes fast '+(offs[0][2]-300));cases++
+   check(offs[0][1],'flat','started screen up '+hz)
+   check(sent,[['trick','Kickflip',true]],'kickflip reports screen-up start '+hz)
+   const turns=live.filter(s=>s.turn).map(s=>s.turn[1])
+   assert.ok(turns.length>=hz*.2&&Math.min(...turns)<-250,'screen turns with the flip '+Math.min(...turns));cases++
+   assert.ok(turns.every((v,i)=>!i||v<=turns[i-1]+1),'turn only goes one way');cases++
+ }
+ // Thrown with the screen facing sideways: the game can say "start screen up".
+ {
+   const {cues,sent}=launch(t=>t<.3?[...hand(t),0]:t<.7?[.1,-900,0,0,0]:[...hand(t),0])
+   check(cues.filter(c=>c[0]==='takeoff').map(c=>c[1]),['tilted'],'tilted start '+hz)
+   check(sent.map(x=>x[2]),[false],'reports tilted start '+hz)
+ }
+ // Two throws in a row each get their own pip, even when the first scored nothing.
+ {
+   const {cues}=launch(t=>t<.3?hand(t):t<.7?[.1]:t<1.5?hand(t):t<1.9?[.1,-900]:hand(t),3)
+   check(cues.filter(c=>c[0]==='takeoff').length,2,'a pip for every throw '+hz)
+ }
+ // Lying on a table, knocked or shaken in the hand: no pip.
+ check(launch(()=>rest()).cues.filter(c=>c[0]==='takeoff').length,0)
+ check(launch(t=>hand(t)).cues.filter(c=>c[0]==='takeoff').length,0)
 }
 console.log(cases+' motion checks passed')
