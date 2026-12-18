@@ -4,79 +4,164 @@
 <meta name=theme-color content="#000000"><meta name=apple-mobile-web-app-capable content=yes>
 <meta name=apple-mobile-web-app-title content=Billy><link rel=preload as=font href=Anton-Regular.ttf crossorigin><title>Bully Billy</title><link rel=manifest href=manifest.webmanifest><link rel=apple-touch-icon href=icon.png><link rel=icon href=icon.png>
 <style>
-*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
-:root{color-scheme:dark;--g:#60ff8a;--dim:#92a39a;font:15px ui-monospace,Menlo,monospace;background:#000;color:var(--g)}
-body{margin:0;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
-main{height:100vh;height:100dvh;position:relative;overflow:hidden;margin:auto}
-button,select{cursor:pointer;background:none;color:inherit;font:inherit;border:0;padding:12px;border-radius:16px}
-button:active{transform:scale(.94)}
-.row{display:flex;align-items:center;justify-content:space-between}
-#sound{border:1px solid #25302a;border-radius:50%;width:46px;height:46px;display:grid;place-items:center}
-#face{position:absolute;inset:0;height:100%;display:grid;place-items:center;padding:0;-webkit-touch-callout:none;width:100%;touch-action:none}
-#glyph{display:inline-block;font:bold min(78vw,65vh,560px)/1 monospace;letter-spacing:-.13em;padding-right:.13em;text-shadow:0 0 28px #41ff7938;animation:breathe 4s infinite ease-in-out;white-space:nowrap}
 @font-face{font-family:Anton;src:url('Anton-Regular.ttf') format('truetype');font-display:swap}
-#glyph.trick{display:grid;place-items:center;gap:1.6vh;font:700 1rem/1.02 ui-monospace,'SF Mono',Menlo,Consolas,'Courier New',monospace;letter-spacing:0;padding:0;transform:none;animation:none;text-shadow:0 0 18px #41ff7955}
-.trick b{font:700 min(17vw,12vh)/1 ui-monospace,Menlo,Consolas,monospace;color:white}
-
-@keyframes breathe{50%{transform:translateY(-1.5%)}}
-small,p{color:var(--dim);line-height:1.55}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:root{color-scheme:dark;--g:#60ff8a;--red:#ff3b3b;--dim:#8fa197;--panel:#0b100e;font:15px ui-monospace,Menlo,monospace;background:#000;color:var(--g)}
+body{margin:0;user-select:none;-webkit-user-select:none;overscroll-behavior:none;overflow:hidden}
+button{cursor:pointer;background:none;color:inherit;font:inherit;border:0;padding:12px;border-radius:14px}
+button:active{transform:scale(.95)}
 [hidden]{display:none!important}
-dialog{background:#0b100e;color:#eef8f0;border:1px solid #26352b;width:min(94%,480px);max-height:86dvh;border-radius:26px;padding:22px;overscroll-behavior:contain}
-dialog::backdrop{background:#000b;backdrop-filter:blur(8px)}
-h2{font:650 25px system-ui;margin:0}h3{font-size:12px;letter-spacing:2px;color:var(--g);margin:24px 0 10px}
-dialog button,select{background:#1b2821;color:var(--g);margin:3px 0;font-size:14px}
-.row{gap:6px;margin:6px 0}p,small{font-size:13px}
-#stats{line-height:1.8}summary{cursor:pointer;padding:14px 0}svg{width:20px;height:20px}
-@media(prefers-reduced-motion:reduce){#glyph{animation:none}}
+small,p{color:var(--dim);line-height:1.55;font-size:13px}
+.anton{font-family:Anton,Impact,sans-serif;letter-spacing:.02em;text-transform:uppercase}
+section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 
-#face:active{transform:none}
-#wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-#ribbon path{fill:none;stroke-width:7;stroke-linecap:round}
-#hole{fill:#050505;stroke:#222;stroke-width:1}
-#tagEdge{fill:#0a0a0a;stroke:#2a2a2a;stroke-width:1.5}
-#ledGrid{pointer-events:none}
-#tag text{fill:#ee1c24;font:700 16px 'Courier New',ui-monospace,monospace;letter-spacing:1px;filter:drop-shadow(0 0 2.5px currentColor)}
+/* Background: Billy's own dark room with a green grid floor */
+#room{position:fixed;inset:0;background:radial-gradient(ellipse 90% 60% at 50% 38%,#0f2016 0%,#040805 55%,#000 100%);z-index:-2}
+#room::after{content:'';position:absolute;left:-50%;right:-50%;bottom:-8%;height:58%;transform:perspective(380px) rotateX(64deg);transform-origin:bottom;
+ background-image:linear-gradient(#60ff8a2a 1.5px,transparent 1.5px),linear-gradient(90deg,#60ff8a2a 1.5px,transparent 1.5px);background-size:48px 48px;
+ -webkit-mask-image:linear-gradient(to top,#000 10%,transparent 85%);mask-image:linear-gradient(to top,#000 10%,transparent 85%);animation:roll 6s linear infinite}
+@keyframes roll{to{background-position:0 48px}}
+
+/* Billy, the board: grip side shows his face, underside his red LED name */
+.stage{perspective:1100px;display:grid;place-items:center}
+.deck{--w:min(44vw,27dvh,240px);position:relative;width:var(--w);height:calc(var(--w)*2.15);transform-style:preserve-3d;will-change:transform}
+.side{position:absolute;inset:0;border-radius:50%/23%;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center;overflow:hidden}
+.side.top{box-shadow:inset 0 0 0 3px var(--g),0 0 40px #60ff8a30;
+ background-image:radial-gradient(#ffffff09 1px,transparent 1.2px),radial-gradient(circle at 50% 40%,#16221b,#0a0f0c 70%);background-size:5px 5px,100% 100%}
+.side.bottom{transform:rotateY(180deg);background:repeating-linear-gradient(135deg,#0c0f0d 0 12px,#141a16 12px 24px);box-shadow:inset 0 0 0 3px #3a1717,0 0 30px #ff3b3b33}
+.face{display:inline-block;font:bold calc(var(--w)*.7)/1 ui-monospace,Menlo,monospace;letter-spacing:-.13em;padding-right:.13em;color:var(--g);text-shadow:0 0 22px #41ff7966;white-space:nowrap;transition:transform .12s}
+.led{writing-mode:vertical-rl;font:700 calc(var(--w)*.2)/1 'Courier New',ui-monospace,monospace;letter-spacing:.08em;color:var(--red);text-shadow:0 0 6px var(--red),0 0 18px #ff3b3b88}
+.wheels{position:absolute;left:18%;right:18%;height:9%;border-radius:40%;background:#1c1f1d;box-shadow:inset 0 0 0 2px #2c332f}
+.wheels.n{top:11%}.wheels.s{bottom:11%}
+.shadow{position:absolute;width:calc(min(44vw,27dvh,240px)*.95);height:calc(min(44vw,27dvh,240px)*.28);border-radius:50%;background:radial-gradient(#000c,transparent 70%);top:calc(50% + min(44vw,27dvh,240px)*1.2);left:50%;transform:translateX(-50%)}
+.rainbow .face{animation:hue 3s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
+
+/* Menu */
+#menu{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(28px,env(safe-area-inset-top)) 22px max(26px,env(safe-area-inset-bottom))}
+.brand{display:flex;flex-direction:column;align-items:center;line-height:.86;font-size:min(22vw,11dvh);color:#fff;text-shadow:0 .05em 0 #000,0 0 .25em var(--g);-webkit-text-stroke:.03em #000;paint-order:stroke fill}
+.brand span:last-child{color:var(--g)}
+#menu .stage{flex:1;min-height:0}
+#menu .deck{--w:min(30vw,17dvh,170px);animation:bob 3.4s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4%) rotateZ(-4deg)}}
+.big{font:400 min(13vw,58px)/1 Anton,Impact,sans-serif;letter-spacing:.06em;color:#000;background:var(--g);width:min(84vw,360px);padding:16px 0 13px;border-radius:18px;box-shadow:0 6px 0 #1f7a3e,0 0 36px #60ff8a55}
+.big:active{transform:translateY(4px);box-shadow:0 2px 0 #1f7a3e}
+nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(84vw,360px);margin-top:14px}
+nav button{font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.08em;background:#111a15;border:1.5px solid #24392c;padding:14px 0 12px;color:var(--g)}
+#menuStats{margin-top:12px;text-align:center;min-height:1.5em}
+
+/* Play */
+#game header{position:absolute;top:0;left:0;right:0;padding:max(14px,env(safe-area-inset-top)) 16px 0;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;z-index:2}
+#exit{width:48px;height:48px;border-radius:50%;border:1.5px solid #24392c;background:#0b120ecc;font-size:20px;padding:0}
+#score{text-align:center;font:400 min(12vw,52px)/1 Anton,Impact,sans-serif;color:#fff;text-shadow:0 0 16px var(--g);font-variant-numeric:tabular-nums}
+#lv{text-align:right;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:1px;color:var(--dim)}
+#combo{position:absolute;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 64px);transform:translateX(-50%);display:flex;align-items:center;gap:10px;z-index:2}
+#segs{display:flex;gap:4px}
+#segs i{width:min(5.6vw,26px);height:12px;border-radius:3px;background:#17231c;transition:background .15s,box-shadow .15s}
+#segs i.on{background:var(--g);box-shadow:0 0 10px var(--g)}
+#mult{font:400 24px/1 Anton,Impact,sans-serif;color:#fff;min-width:2.4em}
+#drain{position:absolute;left:0;right:0;bottom:-7px;height:3px;background:var(--g);transform-origin:left;opacity:.7;transform:scaleX(0)}
+#game .stage{position:absolute;inset:0}
+#live{position:absolute;left:0;right:0;top:calc(50% + min(44vw,27dvh,240px)*1.12 + 10px);text-align:center;font:400 min(9vw,40px)/1 Anton,Impact,sans-serif;letter-spacing:.04em;color:#fff;opacity:0;text-shadow:0 0 14px var(--g);transition:opacity .08s;pointer-events:none;text-transform:uppercase}
+#hint{position:absolute;left:0;right:0;bottom:max(46px,calc(env(safe-area-inset-bottom) + 30px));text-align:center;font:700 13px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;margin:0;padding:0 20px}
+#hint.warn{color:var(--red)}
+#xpbar{position:absolute;left:22%;right:22%;bottom:max(24px,calc(env(safe-area-inset-bottom) + 10px));height:3px;background:#17231c;border-radius:2px;overflow:hidden}
+#xp{display:block;height:100%;background:var(--g);transform-origin:left;transition:transform .6s}
+
+/* How to play */
+#how{position:fixed;inset:0;z-index:6;background:#000d;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:flex;flex-direction:column;justify-content:center;gap:18px;padding:28px}
+#how h2{font:400 min(12vw,54px)/1 Anton,Impact,sans-serif;color:#fff;margin:0 0 6px;text-shadow:0 0 18px var(--g)}
+.step{display:grid;grid-template-columns:54px 1fr;align-items:center;gap:14px;font:700 16px/1.35 ui-monospace,Menlo,monospace;color:#eef8f0}
+.step b{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:var(--g);color:#000;font:400 28px/1 Anton,Impact,sans-serif}
+#how .big{align-self:center;margin-top:16px}
+
+/* Feedback */
 #fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
-#hud{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));pointer-events:none;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:2px;color:var(--g);opacity:.75;z-index:2}
-#hud i{display:block;width:64px;height:3px;background:#1b2821;margin-top:5px;border-radius:2px;overflow:hidden}#xp{display:block;height:100%;background:var(--g);transform-origin:left;transition:transform .6s}
-#combo{position:fixed;left:50%;bottom:max(28px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(70vw,320px);text-align:center;pointer-events:none;transition:opacity .3s;opacity:0;z-index:2}
-#combo b{font:700 22px ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 0 12px var(--g)}#combo i{display:block;height:4px;margin-top:8px;background:#1b2821;border-radius:2px;overflow:hidden}#bar{display:block;height:100%;background:var(--g);transform-origin:center}
-.pop{position:fixed;left:50%;top:22%;font:700 clamp(22px,7vw,40px) ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 0 14px var(--g);pointer-events:none;z-index:4;white-space:nowrap}
-#toast{position:fixed;left:50%;top:max(58px,calc(env(safe-area-inset-top) + 46px));transform:translateX(-50%);opacity:0;font:700 13px ui-monospace,Menlo,monospace;letter-spacing:2px;color:#000;background:var(--g);padding:8px 14px;border-radius:4px;pointer-events:none;z-index:4;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
-#toast.big{font-size:18px;padding:12px 20px;box-shadow:0 0 30px var(--g)}
-.rainbow #glyph{animation:breathe 4s infinite ease-in-out,hue 3s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
-#stats .big{font:700 20px ui-monospace,Menlo,monospace;color:var(--g)}
-.quest,.trickrow{display:flex;justify-content:space-between;font:13px ui-monospace,Menlo,monospace;padding:6px 0;border-bottom:1px solid #16201b}.quest.done{color:var(--g)}.quest span,.trickrow span{color:var(--dim)}
-.trickrow.locked{color:#3c4a42}#index{max-height:40dvh;overflow:auto}
-#colors{display:flex;flex-wrap:wrap;gap:10px}#colors button{width:34px;height:34px;border-radius:50%;padding:0;font-size:11px;color:#000}#colors button.on{outline:2px solid #fff;outline-offset:3px}#colors button:disabled{opacity:.25;color:#fff}
-
-.stamp{position:absolute;left:50%;top:44%;display:flex;flex-direction:column;align-items:center;font-family:Anton,Impact,sans-serif;line-height:.9;color:#fff;text-transform:uppercase;white-space:nowrap;pointer-events:none;z-index:4;letter-spacing:.01em;
+.stamp{position:fixed;left:50%;top:46%;display:flex;flex-direction:column;align-items:center;font-family:Anton,Impact,sans-serif;line-height:.9;color:#fff;text-transform:uppercase;white-space:nowrap;pointer-events:none;z-index:4;letter-spacing:.01em;
  -webkit-text-stroke:.045em #000;paint-order:stroke fill;text-shadow:0 .05em 0 #000,0 0 .18em var(--g)}
 .stamp.gold{color:#ffd700;text-shadow:0 .05em 0 #000,0 0 .22em #ffbf3f}
-.stamp.fail{color:#ff4040;text-shadow:0 .06em 0 #000,0 0 .2em #ff4040}
-#face.stamped #glyph{opacity:.22;transition:opacity .15s}
-#glyph.turning{animation:none!important}
-#face.back #glyph{opacity:.35;filter:saturate(.3)}
-.flash{position:fixed;inset:0;background:#ff4040;pointer-events:none;z-index:3;mix-blend-mode:screen}
-</style></head>
-<body><main>
-<canvas id=fx></canvas><div id=hud><span id=lv>LV 1</span><i><span id=xp></span></i></div><div id=combo><b></b><i><span id=bar></span></i></div><div id=toast></div>
-<button id=face aria-label="Pet Billy"><span id=glyph>(:</span></button>
-<svg id=wire aria-hidden=true><path id=hole hidden /><g id=ribbon><path stroke="#ee1c24" hidden /><path stroke="#ffe600" hidden /><path stroke="#3f48cc" hidden /><path stroke="#22b14c" hidden /></g><defs><pattern id=led width=3 height=3 patternUnits=userSpaceOnUse><path d='M0 0H3V3H0Z M.4 .4V2.6H2.6V.4Z' fill='#0a0a0a' fill-rule=evenodd /></pattern></defs><g id=tag><path id=tagEdge /><text text-anchor=middle dy=6>BULLY BILLY</text><rect id=ledGrid x=-62 y=-19 width=124 height=38 fill='url(#led)' /></g></svg>
-</main>
-<dialog id=panel>
-<div class=row><h2>Billy</h2><button id=close>Done</button></div>
-<div class=row><span id=status>Touch only</span><button id=sound aria-label="Toggle audio"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id=waves d="M15 8q4 4 0 8M18 5q7 7 0 14"/></svg></button></div>
+.stamp.fail{color:var(--red);text-shadow:0 .06em 0 #000,0 0 .2em var(--red)}
+.stamp em{font:700 .16em ui-monospace,Menlo,monospace;font-style:normal;color:#ffd700;-webkit-text-stroke:0;letter-spacing:.2em;margin-bottom:.5em;text-shadow:0 0 8px #000}
+.stamped .deck{opacity:.25;transition:opacity .12s}
+.flash{position:fixed;inset:0;background:var(--red);pointer-events:none;z-index:3;mix-blend-mode:screen}
+.pop{position:fixed;left:50%;top:30%;font:400 clamp(26px,9vw,46px) Anton,Impact,sans-serif;color:#fff;text-shadow:0 0 14px var(--g);pointer-events:none;z-index:4;white-space:nowrap}
+#toast{position:fixed;left:50%;top:calc(max(14px,env(safe-area-inset-top)) + 100px);transform:translateX(-50%);opacity:0;font:700 13px ui-monospace,Menlo,monospace;letter-spacing:2px;color:#000;background:var(--g);padding:8px 14px;border-radius:4px;pointer-events:none;z-index:5;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#toast.big{font-size:17px;padding:11px 18px;box-shadow:0 0 30px var(--g)}
 
-<a id=getApp href="https://github.com/istasoglu/BullyBilly/releases/latest/download/BullyBilly.apk" style="display:block;color:var(--g);padding:12px 0">Get the Android app</a><button id=testSound>Unmute &amp; test sound</button><h3>MOTION</h3><div id=meter>Waiting for motion</div>
-<p id=help>Allow motion when prompted. Keep hold of your phone. Use rehearsal below for airborne tricks.</p>
-<button id=enable>Enable motion</button>
-<label class=row>Response<select id=sense><option value=".8">Gentle</option><option value="1" selected>Normal</option><option value="1.25">Sensitive</option></select></label>
-<label class=row>Main hand<select id=stance><option value="1">Right</option><option value="-1">Left</option></select></label>
-<h3>REHEARSAL</h3><small>Simulated moves don’t count toward records.</small>
-<div id=demos></div>
-<h3>YOU</h3><div id=stats></div><h3>TODAY</h3><div id=quests></div><h3>TRICK INDEX · <span id=indexCount></span></h3><div id=index></div><h3>COLOR</h3><div id=colors></div>
-<details><summary>How to play</summary>
-<p>Tap once for sound and motion access. Only airborne rotation followed by a steady screen-up catch scores. In-hand turns and screen contact cancel scoring. Chain tricks within 4.5 seconds: each one multiplies (up to ×10), repeats score half. Bailing ends the combo but banks it, you never lose XP or tricks. Hold the phone like a board, screen up, top edge is the nose.</p>
-<p>Big air requires a separate flight of at least 0.45 seconds without a trick. Keep hold of your phone and use rehearsal to try drops. Motion and screen wake require the app to stay visible.</p></details>
-<details><summary>Sound credits</summary><p>Robot sounds edited from Dani2’s Billy gameplay recording. <a href="./voice/credits.txt">Source and edits</a></p></details></dialog><script type=module src="app.js"></script></body></html>
+/* Recorder */
+#rec{position:fixed;left:12px;right:12px;bottom:max(12px,env(safe-area-inset-bottom));z-index:7;background:#140808f2;border:1.5px solid #5a1f1f;border-radius:18px;padding:12px 14px;color:#ffd9d9;font:12px/1.5 ui-monospace,Menlo,monospace}
+#rec .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#rec b{color:var(--red)}#rec ol{margin:6px 0 8px;padding-left:20px}
+#rec button{background:var(--red);color:#000;font-weight:700;padding:10px 14px}
+#rec button.ghost{background:none;color:#ffd9d9;border:1px solid #5a1f1f}
+
+/* Sheets */
+dialog{background:var(--panel);color:#eef8f0;border:1px solid #26352b;width:min(94%,480px);max-height:86dvh;border-radius:24px;padding:20px;overscroll-behavior:contain}
+dialog::backdrop{background:#000b;backdrop-filter:blur(8px)}
+dialog header{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+dialog h2{font:400 30px/1 Anton,Impact,sans-serif;letter-spacing:.04em;margin:0;color:var(--g)}
+dialog h3{font-size:12px;letter-spacing:2px;color:var(--g);margin:22px 0 8px}
+dialog button{background:#1b2821;color:var(--g);font-size:14px;margin:3px 0}
+.rowx{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0}
+.list>div{display:flex;justify-content:space-between;font:13px ui-monospace,Menlo,monospace;padding:7px 0;border-bottom:1px solid #16201b}
+.list span{color:var(--dim)}.list .locked{color:#3c4a42}.list .done{color:var(--g)}
+#trickList{max-height:56dvh;overflow:auto}
+select{background:#1b2821;color:var(--g);font:inherit;border:0;padding:10px;border-radius:12px}
+#colors{display:flex;flex-wrap:wrap;gap:10px}#colors button{width:34px;height:34px;border-radius:50%;padding:0;font-size:11px;color:#000}#colors button.on{outline:2px solid #fff;outline-offset:3px}#colors button:disabled{opacity:.25;color:#fff}
+#meter{font:12px ui-monospace,Menlo,monospace;color:var(--dim)}
+a{color:var(--g)}
+@media(prefers-reduced-motion:reduce){#room::after,#menu .deck{animation:none}}
+</style></head>
+<body>
+<div id=room></div>
+
+<section id=menu>
+ <div class="brand anton"><span>Bully</span><span>Billy</span></div>
+ <div class=stage><div class=deck id=menuDeck></div></div>
+ <button id=play class=big>PLAY</button>
+ <nav><button data-open=indexD>INDEX</button><button data-open=questsD>QUESTS</button><button data-open=settingsD>SETTINGS</button></nav>
+ <small id=menuStats></small>
+</section>
+
+<section id=game hidden>
+ <div class=stage><div class=shadow id=shadow></div><div class=deck id=deck></div></div>
+ <header><button id=exit aria-label="Back to menu">✕</button><div id=score>0</div><div id=lv>LV 1</div></header>
+ <div id=combo><div id=segs></div><b id=mult>×1</b><i id=drain></i></div>
+ <div id=live></div>
+ <p id=hint>Start flat, screen up</p>
+ <div id=xpbar><span id=xp></span></div>
+</section>
+
+<div id=how hidden>
+ <h2>HOW TO SKATE BILLY</h2>
+ <div class=step><b>1</b><span>Hold him flat, screen up, like a board under your feet.</span></div>
+ <div class=step><b>2</b><span>Flick him up out of your hand and spin him.</span></div>
+ <div class=step><b>3</b><span>Catch him screen up. Billy calls the trick the moment you do.</span></div>
+ <small>Spin along the long side for flips, flat like a plate for shuvits, end over end for impossibles. Drop him and it's a fail. Chain tricks before the bar runs out to push the multiplier up to ×5.</small>
+ <button id=gotIt class=big>GOT IT</button>
+</div>
+
+<div id=rec hidden>
+ <div class=row><span><b>● REC</b> <span id=recTime>0:00</span> · <span id=recCount>0</span> moves seen</span><span><button class=ghost id=recCancel>Cancel</button> <button id=recSave>Save file</button></span></div>
+ <ol><li>3 kickflips you catch</li><li>3 shuvits you catch</li><li>3 throws that land on the bed</li><li>3 plain tosses, no spin, caught</li><li>Shake him hard for 3 seconds</li><li>Hold him still for 3 seconds</li></ol>
+ <small style="color:#d9a0a0">Do them in this order. Then save and send the file to Claude.</small>
+</div>
+
+<canvas id=fx></canvas><div id=toast></div>
+
+<dialog id=indexD><header><h2>INDEX <small id=indexCount></small></h2><button data-close>Done</button></header><div id=trickList class=list></div></dialog>
+<dialog id=questsD><header><h2>QUESTS</h2><button data-close>Done</button></header><div id=stats></div><h3>TODAY</h3><div id=quests class=list></div></dialog>
+<dialog id=settingsD><header><h2>SETTINGS</h2><button data-close>Done</button></header>
+ <div class=rowx><span>Sound</span><button id=sound>On</button></div>
+ <div class=rowx><span>Vibration</span><button id=haptics>On</button></div>
+ <div class=rowx><span>Stance</span><select id=stance><option value="1">Regular</option><option value="-1">Goofy</option></select></div>
+ <h3>COLOR</h3><div id=colors></div>
+ <h3>MOTION</h3><div id=status>Not started</div><div id=meter></div>
+ <div class=rowx><span>Record my moves</span><button id=recStart>Start</button></div>
+ <small>Records the raw motion readings while you do a short list of moves, then saves them as a file you can send to Claude, so Billy can be tuned on your real throws. Nothing is sent anywhere unless you share it.</small>
+ <h3>MORE</h3>
+ <a id=getApp href="https://github.com/istasoglu/BullyBilly/releases/latest/download/BullyBilly.apk">Get the Android app</a>
+ <details><summary><small>Sound credits</small></summary><small>Billy's voice is edited from Dani2's Billy gameplay recording. <a href="./voice/credits.txt">Source and edits</a></small></details>
+</dialog>
+
+<script type=module src="app.js"></script>
+</body></html>

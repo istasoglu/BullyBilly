@@ -19,6 +19,9 @@ export const COLORS=[
  ['Billy green','#60ff8a',1],['Ice','#5ee7ff',3],['Bubblegum','#ff6ad5',5],['Amber','#ffbf3f',7],
  ['Ultraviolet','#a77bff',10],['Blood','#ff4040',13],['Ghost','#f4f4f4',16],['Gold','#ffd700',20],['Rainbow','rainbow',25]]
 export const COMBO_MS=4500
+// Combo multiplier: ×1 for the first trick, half a step more for each one after, up to ×5.
+export const MAX_MULT=5
+export const comboMult=n=>Math.min(MAX_MULT,1+.5*Math.max(0,n-1))
 export const need=l=>Math.round(220*l+40*l*l)       // XP to go from level l to l+1
 export function level(xp){let l=1;while(xp>=need(l)){xp-=need(l);l++}return {level:l,into:xp,next:need(l)}}
 
@@ -47,7 +50,7 @@ export class Game{
    const pool=[
      ()=>({id:'count',goal:5+Math.floor(r()*6),text:n=>`Land ${n} tricks`}),
      ()=>{const t=pick(easy);return {id:'trick:'+t.name,goal:1+Math.floor(r()*2),text:n=>`Land ${n>1?n+'× ':'a '}${t.name}`}},
-     ()=>({id:'combo',goal:2+Math.floor(r()*3),text:n=>`Hit a ×${n} combo`}),
+     ()=>({id:'combo',goal:2+Math.floor(r()*3),text:n=>`Chain ${n} tricks in one combo`}),
      ()=>({id:'air',goal:2+Math.floor(r()*3),text:n=>`Catch ${n} big airs`}),
      ()=>({id:'score',goal:500+Math.floor(r()*4)*250,text:n=>`Score ${n} in one combo`}),
      ()=>({id:'new',goal:1,text:()=>'Find a trick you’ve never landed'}),
@@ -76,8 +79,8 @@ export class Game{
    if(!this.combo||now-this.combo.at>COMBO_MS)this.combo={n:0,score:0,at:now,names:new Set()}
    const c=this.combo,repeat=c.names.has(name)
    c.n++;c.at=now;c.names.add(name)
-   const mult=Math.min(10,c.n)
-   const gain=Math.round(base*(repeat?.5:1))*mult
+   const mult=comboMult(c.n)
+   const gain=Math.round(base*(repeat?.5:1)*mult/10)*10
    c.score+=gain
    const before=this.lvl.level,isNew=!this.m.book[name]
    this.m.book[name]=(this.m.book[name]||0)+1
@@ -107,5 +110,6 @@ export class Game{
  }
  // Fail: the combo ends and is banked, nothing is lost.
  fail(){const c=this.combo;this.combo=null;return c&&c.n>1?c:null}
+ mult(){return this.combo&&this.comboLeft()>0?comboMult(this.combo.n):1}
  comboLeft(){return this.combo?Math.max(0,1-(performance.now()-this.combo.at)/COMBO_MS):0}
 }

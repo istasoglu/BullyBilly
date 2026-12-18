@@ -1,14 +1,38 @@
-// Chrome (Android) and Safari both report rotationRate as alpha=x, beta=y,
-// gamma=z in the device frame. With the phone face up like a board:
-// x = short axis (Impossible), y = long axis (flips), z = screen normal (shuvits).
+// Billy's motion engine. Pure code, no page: the app, the tests and the replay
+// tool all run the very same thing.
+//
+// Everything is live. Every sensor reading produces a full picture of what the
+// phone is doing right now (how hard it moves, how fast it turns, which way it
+// faces, whether it is flying and which trick it has turned so far), so sound
+// and picture can follow the motion while it happens. The few things that are
+// events (takeoff, the moment it hits something, the verdict) fire on the very
+// reading that shows them.
+//
+// Frames: x = short axis, y = long axis, z = out of the screen. The phone is the
+// board, screen = grip tape. Turning about y = kickflip / heelflip, about z =
+// shuvit, about x = impossible.
+
 export function axes(r){
  return [r?.alpha||0,r?.beta||0,r?.gamma||0]
 }
-// The phone IS the board: screen = grip tape, top edge = nose.
-// Roll about the long axis (y) = kickflip/heelflip, end-over-end about the
-// short axis (x) = impossible, flat spin about the screen normal (z) = shuvit.
-// Kickflip turns toward the toes, heelflip away: for a regular (right) stance
-// that is a negative y roll for a kickflip.
+// One raw browser reading -> what the engine wants. Shared with tools/replay.mjs.
+//   a: accelerationIncludingGravity (m/s²), r: rotationRate (deg/s),
+//   l: acceleration without gravity (m/s², may be missing)
+// Safari reports acceleration with the opposite sign to Chrome; after this,
+// a phone lying screen up reads a = [0,0,+1] g everywhere.
+export function fromDevice(a,r,l,{apple=false,map=[0,1,2],signs=[1,1,1]}={}){
+ const k=(apple?-1:1)/9.80665
+ const raw=axes(r)
+ return {
+   a:[a.x*k,a.y*k,a.z*k],
+   v:map.map((m,i)=>raw[m]*signs[i]),
+   lin:l&&l.x!=null?Math.hypot(l.x,l.y,l.z)/9.80665:null,
+ }
+}
+
+// Trick names from how far the board turned about each axis (degrees).
+// Kickflip turns toward the toes, heelflip away: for a regular stance that is a
+// negative y roll for a kickflip. mirror=-1 for goofy.
 export function trick([x,y,z],mirror=1){
  const n=Math.round(Math.abs(y)/360), s=Math.round(Math.abs(z)/180), h=y*mirror>0
  const f=h?'Heelflip':'Kickflip', front=z*mirror>0
@@ -17,7 +41,6 @@ export function trick([x,y,z],mirror=1){
  const deg=k=>k*180+' '
  if(n && Math.abs(y)>285){
    if(s && Math.abs(z)>135){
-     // Flip + board spin, named like a trick index: Hardflip, Varial, Inward, 360 Flip, Laser Flip...
      const base=h?(front?'Varial Heelflip':'Inward Heelflip'):(front?'Hardflip':'Varial Kickflip')
      const big=h?(front?'Laser Flip':'Inward Heelflip'):(front?'Hardflip':'Flip')
      const name=s===1?base:s===2&&big==='Laser Flip'?'Laser Flip':deg(s)+big
@@ -28,174 +51,164 @@ export function trick([x,y,z],mirror=1){
  if(s && Math.abs(z)>125 && Math.abs(z)>Math.abs(y)*1.4)return (z<0?'FS ':'')+(s===1?'':deg(s))+'Shuvit'
  return ''
 }
-const sp=a=>a.map(x=>Math.round(x)).join(' / ')+'°'
-// Tricks are read from the gyro alone: a burst of spin that starts and stops.
-// Free fall is not required (a fast spin puts centripetal g on the sensor), so
-// tossed, caught or rolled-in-hand flips all count. The net turn decides the name.
-const ON=240, QUIET=90, QUIET_MS=70, MAX_SPIN=1800, AIR_LOW=.45, AIR_MS=170
-// Landing verdict. When the spin or the fall stops, Billy waits a moment to see
-// whether a hand caught him or he hit something. A hand is never perfectly still,
-// a floor or a bed is; a hard surface gives a big spike, a soft one a bounce.
-export const LAND={SETTLE_MS:300,STILL_SPIN:3,STILL_G:.03,STILL_MS:170,IMPACT_G:6,BOUNCE_MS:30,FALL_MS:140,REST_MS:300}
-// Launch speed: the extra push (above 1 g) the hand gives just before release.
-const PUSH_DEAD=.12, PUSH_LEAK=.35, MAX_V0=8
-// Shake babble: syllables on each jolt of a shake, voice loudness from its energy.
-export const BABBLE={ON:.4,SYL_HI:.8,SYL_LO:.4,SYL_GAP:55}
-export class Detector{
- constructor(send,cue=()=>{}){this.send=send;this.cue=cue;this.live=()=>{};this.mirror=1;this.sensitivity=1;this.why=()=>{};this.push=0;this.energy=0;this.gh=[];this.still=0;this.restedAt=-Infinity;this.syls=[];this.shakeHi=false;this.gyro=false;this.upAvg=1;this.flat=null;this.reset()}
+// How far a turn is from the nearest whole trick, in degrees. A trick that stops
+// half way round lands Billy on his side or upside down, which is a fail.
+export function miss([x,y,z]){
+ const off=(d,step)=>{const r=Math.abs(d)%step;return Math.min(r,step-r)}
+ return {
+   x:Math.abs(x)>200?off(x,360):0,
+   y:Math.abs(y)>200?off(y,360):0,
+   z:Math.abs(z)>110?off(z,180):0,
+ }
+}
+
+// ---- tiny quaternion helpers, for the board on screen ----
+export const Q={
+ id:()=>[1,0,0,0],
+ mul([a,b,c,d],[e,f,g,h]){return [a*e-b*f-c*g-d*h,a*f+b*e+c*h-d*g,a*g-b*h+c*e+d*f,a*h+b*g-c*f+d*e]},
+ // Turn by a body rate (deg/s) for dt seconds.
+ turn(q,[x,y,z],dt){
+   const r=Math.PI/180*dt,wx=x*r,wy=y*r,wz=z*r,th=Math.hypot(wx,wy,wz)
+   if(!th)return q
+   const s=Math.sin(th/2)/th
+   return Q.norm(Q.mul(q,[Math.cos(th/2),wx*s,wy*s,wz*s]))
+ },
+ norm(q){const n=Math.hypot(...q)||1;return q.map(v=>v/n)},
+ // Ease q toward no turn at all by fraction k.
+ home(q,k){const w=q[0]<0?-1:1;return Q.norm([q[0]+(w-q[0])*k,q[1]*(1-k),q[2]*(1-k),q[3]*(1-k)])},
+}
+
+export const TUNE={
+ AIR_IN:.35,      // below this much g the phone is falling freely
+ SPIN_AIR:.62,    // a fast spin presses the sensor outward, so a spinning phone in the air reads up to about this
+ SPIN_FAST:450,   // deg/s that counts as a fast spin
+ AIR_N:2,         // readings in a row to call it a throw
+ PRE_MS:160,      // turning just before release still counts toward the trick
+ TAKEOFF_MS:55,   // falling this long is a throw (the pip plays then)
+ SHAKE_AIR_MS:130,
+ MIN_AIR:120,     // a fall shorter than this with no turn is a jolt, not a throw
+ CATCH_G:1.25,    // above this, it has hit something
+ SOFT_G:.85,      // or above this, three readings in a row
+ SURE_MS:200,     // a catch is called this soon at the latest
+ BOUNCE_G:.42,    // falling again right after the hit: it bounced off a bed or the floor
+ HARD_G:6,        // a hit this hard is the floor, not a hand
+ STILL_SPIN:4,    // a hand is never this still; a bed or a floor is
+ STILL_G:.04,
+ STILL_MS:80,
+ FACE_UP:.3,      // screen must face at least this much up when caught
+ COOL_MS:450,     // after a verdict, ignore the shaking that follows
+ SYL_HI:.8, SYL_LO:.4, SYL_GAP:55, // shake syllables
+ PUSH_DEAD:.12, PUSH_LEAK:.35, MAX_V0:8,
+}
+
+// The engine. Feed it every reading with sample(); it calls
+//   live(state)          on every reading
+//   on(kind,data)        for 'takeoff', 'impact', 'land', 'fail', 'syllable'
+export class Engine{
+ constructor({on=()=>{},live=()=>{},mirror=1}={}){
+   this.on=on;this.live=live;this.mirror=mirror
+   this.q=Q.id();this.reset()
+ }
  reset(){
-   this.last=null;this.run=null;this.until=0;this.pulses=[];this.high=false
-   this.flight=null;this.free=null;this.speed=0;this.air=null;this.settle=null;this.held=false;this.quietUntil=0;this.launched=false;this.thrown=null
+   this.last=null;this.phase='hold';this.buf=[];this.low=0;this.soft=0
+   this.air=null;this.hit=null;this.coolUntil=0
+   this.up=1;this.upAvg=1;this.energy=0;this.shakeHi=false;this.lastSyl=-Infinity;this.syls=[];this.push=0;this.lowAt=0
  }
- // Billy just left the hand: one takeoff per throw. Was the screen up before it?
- takeoff(){
-   if(this.launched)return
-   this.launched=true;this.flat=this.upAvg>.5
-   this.cue('takeoff',this.flat?'flat':'tilted')
- }
- // A finger on the screen means Billy is in a hand.
- touch(){if(this.flight||this.settle||this.air)this.held=true}
- sample(t,g,v,linear=0,up=null){
-   if(![t,g,linear,...v].every(Number.isFinite)||g<0){this.reset();this.live({mode:'idle'});return}
+ sample(t,a,v,lin=null){
+   if(![t,...a,...v].every(Number.isFinite))return
    if(this.last!==null&&t<=this.last)return
-   const dt=this.last===null?0:Math.min(.05,(t-this.last)/1000)
-   const raw=Math.hypot(...v)
-   this.gyro||=raw>0
-   // Resting on a surface: no turn and exactly 1 g.
-   if(raw<LAND.STILL_SPIN&&Math.abs(g-1)<LAND.STILL_G)this.still+=dt*1000;else this.still=0
-   if(this.still>=LAND.REST_MS)this.restedAt=t
-   this.push=this.push*Math.exp(-dt/PUSH_LEAK)+Math.max(0,g-1-PUSH_DEAD)*9.81*dt
-   this.gh.push([t,g]);while(this.gh.length&&t-this.gh[0][0]>160)this.gh.shift()
-   // Shake energy and syllables, from the acceleration the hand adds.
-   const lin=(linear>0?linear:Math.abs(g-1))*this.sensitivity
-   this.energy+=(lin-this.energy)*(1-Math.exp(-dt/(lin>this.energy?.015:.12)))
-   let syllable=false
-   if(lin>BABBLE.SYL_HI&&!this.shakeHi){this.shakeHi=true;if(!this.syls.length||t-this.syls.at(-1)>BABBLE.SYL_GAP){this.syls.push(t);syllable=true}}
-   if(lin<BABBLE.SYL_LO)this.shakeHi=false
-   this.syls=this.syls.filter(s=>t-s<500)
-   // Which way the screen faced just before a throw (smoothed, so the flick itself barely moves it).
-   if(Number.isFinite(up)&&!this.flight&&!this.air)this.upAvg+=(up-this.upAvg)*(1-Math.exp(-dt/.25))
-   this.step(t,dt,g,v,raw,linear,up)
-   this.emit(t,raw,syllable)
- }
- // What Billy's voice should be doing right now, every sample.
- emit(t,raw,syllable){
-   const a=this.air,f=this.flight
-   // How far Billy has turned this throw, so the screen can turn with him.
-   const turn=f?.sounding?f.angles:null
-   if(a){
-     const el=Math.max(0,(t-a.t0)/1000)
-     return this.live({mode:'air',h:a.v0*el-4.905*el*el,vz:a.v0-9.81*el,el,v0:a.v0,turn})
-   }
-   if(f?.sounding&&Math.hypot(...f.angles)>.6*f.travel)return this.live({mode:'spin',speed:raw,turn})
-   if(!this.settle&&t>=this.quietUntil&&this.energy>BABBLE.ON&&this.syls.length>=1)return this.live({mode:'babble',energy:this.energy,syllable,turn})
-   this.live({mode:'idle',turn})
- }
- step(t,dt,g,v,raw,linear,up){
+   const dt=this.last===null?1/60:Math.min(.06,(t-this.last)/1000)
    this.last=t
-   if(this.settle&&this.judge(t,dt,g,raw))return
-   if(t<this.until)return
-   const shock=g*this.sensitivity
-   this.speed+=(raw-this.speed)*(1-Math.exp(-dt/.032))
-   const pulse=Math.max(shock,linear*this.sensitivity*2.15)
-   this.pulses=this.pulses.filter(p=>t-p<720)
-   if(pulse>1.92&&!this.high){this.high=true;if(!this.pulses.length||t-this.pulses.at(-1)>85)this.pulses.push(t)}
-   if(pulse<1.38)this.high=false
-
-   // Free fall: low g. Thrown up or dropped, Billy is in the air from its start.
-   if(g<AIR_LOW){
-     this.free??={start:t,spin:0,v0:Math.min(MAX_V0,this.push)}
-     this.free.spin+=raw*dt
-     if(!this.air&&t-this.free.start>=20){this.air={t0:this.free.start,v0:this.free.v0};this.takeoff()}
-   }else if(this.free){
-     const fr=this.free;this.free=null
-     if(!this.flight){
-       const ms=t-fr.start
-       if(ms>=AIR_MS&&fr.spin<110)return this.land(t,g,up,{kind:'air',air:ms})
-       if(ms>=LAND.FALL_MS)return this.land(t,g,up,{kind:'fall'})
-       this.air=null
+   const g=Math.hypot(...a),spin=Math.hypot(...v)
+   // Which way the screen faces, from gravity, only when gravity is all it feels.
+   if(g>.8&&g<1.2)this.up=a[2]/g
+   if(this.phase==='hold')this.upAvg+=(this.up-this.upAvg)*(1-Math.exp(-dt/.25))
+   // Board on screen: always follows the gyro, eases home while it is just held.
+   this.q=Q.turn(this.q,v,dt)
+   if(this.phase==='hold'&&spin<250)this.q=Q.home(this.q,1-Math.exp(-dt/.45))
+   // Shake: how hard the hand pushes the phone around.
+   const e=Number.isFinite(lin)?lin:Math.abs(g-1)
+   this.energy+=(e-this.energy)*(1-Math.exp(-dt/(e>this.energy?.015:.14)))
+   this.push=this.push*Math.exp(-dt/TUNE.PUSH_LEAK)+Math.max(0,g-1-TUNE.PUSH_DEAD)*9.81*dt
+   this.buf.push({t,dt,g,v,spin});while(this.buf.length&&t-this.buf[0].t>400)this.buf.shift()
+   let syllable=false
+   if(this.phase==='hold'){
+     this.holdStep(t,g,v,spin)
+     if(this.phase==='hold'&&t>=this.coolUntil){
+       // A jolt is the hand pushing: not the light moment of a fall.
+       const jolt=g>.6?e:0
+       if(jolt>TUNE.SYL_HI&&!this.shakeHi){this.shakeHi=true;if(t-this.lastSyl>TUNE.SYL_GAP){this.lastSyl=t;this.syls=[...this.syls.filter(x=>t-x<600),t];syllable=true;this.on('syllable',{energy:this.energy})}}
+       if(jolt<TUNE.SYL_LO)this.shakeHi=false
      }
-   }
-
-   let f=this.flight
-   if(!f&&(raw>ON||Math.abs(v[2])>150)){
-     f=this.flight={start:t,angles:[0,0,0],travel:0,v,quiet:null,low:0,peak:g,v0:Math.min(MAX_V0,this.push),fromRest:t-this.restedAt<250}
-     this.run=null
-     return
-   }
+   }else if(this.phase==='air')this.airStep(t,dt,g,v,spin)
+   else if(this.phase==='hit')this.hitStep(t,dt,g,v,spin)
+   this.emit(t,g,spin,syllable)
+ }
+ emit(t,g,spin,syllable){
+   const s={phase:this.phase,t,g,spin,energy:this.energy,up:this.up,q:this.q,syllable}
+   const f=this.air
    if(f){
-     f.angles=f.angles.map((x,i)=>x+(v[i]+f.v[i])*.5*dt)
-     f.travel+=(raw+Math.hypot(...f.v))*.5*dt
-     f.v=v;f.peak=Math.max(f.peak,g)
-     if(g<AIR_LOW)f.low+=dt*1000
-     if(!f.sounding&&t-f.start>=30&&(f.low>=40||f.travel>200)&&!f.fromRest){
-       f.sounding=true;this.takeoff()
-       // Tossed (it went light) or flicked hard: follow it as a throw.
-       if(!this.air&&(f.low>=40||f.v0>.8))this.air={t0:f.start,v0:f.v0}
-     }
-     if(raw<QUIET)f.quiet??=t;else f.quiet=null
-     const done=this.held||f.quiet!==null&&t-f.quiet>=QUIET_MS
-     if(!done&&t-f.start<MAX_SPIN)return
-     const name=trick(f.angles,this.mirror),net=Math.hypot(...f.angles)
-     this.why(`spin ${sp(f.angles)} net ${Math.round(net)} of ${Math.round(f.travel)} → ${name||'-'}`)
-     const flew=f.low>=AIR_MS
-     this.flight=null
-     // Picked up off a table or the floor: that's handling, not a trick.
-     if(f.fromRest){this.why('picked up');return this.land(t,g,up,{kind:'none'})}
-     if(name&&net>=.55*f.travel&&f.travel<2*360*7)return this.land(t,g,up,{kind:'trick',name,peak:f.peak})
-     if(flew&&f.travel<120)return this.land(t,g,up,{kind:'air',air:f.low})
-     if(flew&&f.travel>=150)return this.land(t,g,up,{kind:'bail'})
-     return this.land(t,g,up,{kind:'none'})
+     const el=(t-f.t0)/1000
+     s.air=t-f.t0;s.angles=f.angles;s.name=trick(f.angles,this.mirror)
+     s.vz=f.v0-9.81*el;s.h=f.v0*el-4.905*el*el
    }
-
-   // The grounded path reacts to knocks and shakes, never awards points.
-   if(shock>2.95||this.pulses.length>=3)this.run??={start:t,peak:0}
-   const r=this.run;if(!r)return
-   r.peak=Math.max(g,r.peak)
-   if(t-r.start<195)return
-   if(r.peak>5.5)return this.finish(t,'drop',r.peak)
-   if(this.pulses.length>=3&&this.speed<250)return this.finish(t,'shake',r.peak)
-   if(r.peak*this.sensitivity>2.95)return this.finish(t,'ouch',r.peak)
-   this.run=null
+   this.live(s)
  }
- // Contact: the spin or the fall just stopped. Stop the voice and start judging.
- land(t,g,up,pending){
-   const wasAir=!!this.air||pending.kind!=='none'
-   this.thrown=this.launched?this.flat:null;this.launched=false
-   this.air=null;this.free=null
-   if(wasAir)this.cue('contact',pending.kind)
-   this.settle={...pending,start:t,peak:Math.max(g,...this.gh.map(x=>x[1])),low:0,up}
+ holdStep(t,g,v,spin){
+   if(t<this.coolUntil){this.low=0;return}
+   // Leaving the hand: free fall, or the lighter reading of a phone spinning in the air.
+   const light=g<TUNE.AIR_IN||(g<TUNE.SPIN_AIR&&spin>TUNE.SPIN_FAST)
+   if(!light){this.low=0;return}
+   if(!this.low++)this.lowAt=t
+   // Shaking also dips below 1 g for a moment on every stroke: while shaking,
+   // only a longer fall counts as a throw.
+   const shaking=this.syls.filter(s=>t-s<600).length>=2
+   if(this.low<TUNE.AIR_N||t-this.lowAt<(shaking?TUNE.SHAKE_AIR_MS:TUNE.TAKEOFF_MS))return
+   // Count the turn from just before release: the flick starts the spin.
+   const pre=this.buf,angles=[0,0,0]
+   let from=pre.length-1
+   while(from>0&&t-pre[from-1].t<=TUNE.PRE_MS&&pre[from-1].spin>120)from--
+   for(let i=from;i<pre.length;i++)for(let k=0;k<3;k++)angles[k]+=pre[i].v[k]*pre[i].dt
+   const t0=this.lowAt
+   this.air={t0,angles,v0:Math.min(TUNE.MAX_V0,this.push),flat:this.upAvg>.5}
+   this.phase='air';this.soft=0
+   this.on('takeoff',{flat:this.air.flat})
  }
- // Returns true while the verdict is still open, so nothing else reads this sample.
- judge(t,dt,g,raw){
-   const s=this.settle
-   s.peak=Math.max(s.peak,g)
-   if(g<AIR_LOW)s.low+=dt*1000;else s.low=0
-   let why=''
-   if(this.held)return this.verdict(t,false,'touched')
-   if(s.peak>=LAND.IMPACT_G)why='impact '+s.peak.toFixed(1)+' g'
-   else if(s.low>=LAND.BOUNCE_MS)why='bounced'
-   else if(this.still>=(this.gyro?LAND.STILL_MS:LAND.REST_MS))why='lying still'
-   if(why)return this.verdict(t,true,why)
-   // Moving again with a real spin, or time is up: it's in a hand.
-   if(raw>ON||t-s.start>=(this.gyro?LAND.SETTLE_MS:LAND.SETTLE_MS+150))return this.verdict(t,false,'in hand')
-   return true
+ airStep(t,dt,g,v,spin){
+   const f=this.air
+   for(let k=0;k<3;k++)f.angles[k]+=v[k]*dt
+   this.soft=g>TUNE.SOFT_G?this.soft+1:0
+   if(g<TUNE.CATCH_G&&this.soft<3)return
+   // It hit something: a hand, a bed, the floor. React now, judge in a moment.
+   const air=t-f.t0
+   if(air<TUNE.MIN_AIR&&Math.max(...f.angles.map(Math.abs))<90){this.phase='hold';this.air=null;this.low=0;this.on('cancel',{});return}
+   this.hit={t,peak:g,still:0,fell:0,up:[]}
+   this.phase='hit'
+   this.on('impact',{g,air,angles:[...f.angles],name:trick(f.angles,this.mirror)})
  }
- verdict(t,dropped,why){
-   const s=this.settle;this.settle=null;this.held=false;this.quietUntil=t+300
-   this.why((dropped?'dropped: ':'caught: ')+why)
-   if(dropped)return s.kind==='none'&&s.peak<2?(this.reset(),this.last=t,this.until=t+600,true):(this.finish(t,'drop',s.peak),true)
-   // Landed screen-down: that's a fail, whatever the spin was.
-   if(s.kind==='trick'&&Number.isFinite(s.up)&&s.up<-.35){this.why('landed face down');this.finish(t,'drop',s.peak);return true}
-   if(s.kind==='trick'){this.finish(t,'trick',s.peak,s.name);return true}
-   if(s.kind==='air'){this.finish(t,'air',s.peak,'',s.air);return true}
-   if(s.kind==='bail'){this.finish(t,'drop',s.peak);return true}
-   // A short fall into a hand, or handling that ended in a hand: nothing to say.
-   return false
+ hitStep(t,dt,g,v,spin){
+   const h=this.hit,f=this.air,since=t-h.t
+   // The first readings after the hit still carry the end of the turn.
+   if(since<60&&spin>60)for(let k=0;k<3;k++)f.angles[k]+=v[k]*dt
+   h.peak=Math.max(h.peak,g)
+   if(g>.8&&g<1.25)h.up.push(this.up)
+   h.still=spin<TUNE.STILL_SPIN&&Math.abs(g-1)<TUNE.STILL_G?h.still+dt*1000:0
+   h.fell=since>25&&g<TUNE.BOUNCE_G?h.fell+1:0
+   if(h.peak>TUNE.HARD_G)return this.verdict(t,'hard')
+   if(h.fell>=2)return this.verdict(t,'bounce')
+   if(h.still>=TUNE.STILL_MS)return this.verdict(t,'still')
+   if(since>=TUNE.SURE_MS)return this.verdict(t,'')
  }
- finish(t,kind,peak,name='',air=0){
-   const q=this.quietUntil,flat=this.thrown
-   this.reset();this.last=t;this.quietUntil=q;this.until=t+(kind==='shake'?850:kind==='drop'?900:240)
-   this.send(kind,{name,air,peak,flat})
+ verdict(t,why){
+   const f=this.air,h=this.hit
+   const up=h.up.length?h.up.reduce((a,b)=>a+b)/h.up.length:this.up
+   const name=trick(f.angles,this.mirror),m=miss(f.angles)
+   const turned=Math.max(...f.angles.map(Math.abs))
+   if(!why&&up<TUNE.FACE_UP)why='face'
+   if(!why&&(m.y>75||m.x>75||m.z>55||(!name&&turned>110)))why='short'
+   const data={name,angles:[...f.angles],air:h.t-f.t0,peak:h.peak,flat:f.flat,why,up,after:t-h.t}
+   this.phase='hold';this.air=null;this.hit=null;this.low=0;this.coolUntil=t+TUNE.COOL_MS
+   this.q=Q.id()
+   this.on(why?'fail':'land',data)
  }
 }

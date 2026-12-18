@@ -7,7 +7,7 @@ $o="outputs/android"
 $sign="$env:USERPROFILE/.signing/BullyBilly"
 Remove-Item -Recurse -Force $o -ErrorAction Ignore
 New-Item -Force -ItemType Directory "$o/classes","$o/dex","$o/assets/web/voice",$sign | Out-Null
-foreach($f in 'index.html','app.js','motion.js','game.js','icon.png','Anton-Regular.ttf','manifest.webmanifest'){Copy-Item $f "$o/assets/web/$f"}
+foreach($f in 'index.html','app.js','motion.js','sound.js','game.js','icon.png','Anton-Regular.ttf','manifest.webmanifest'){Copy-Item $f "$o/assets/web/$f"}
 Copy-Item voice/* "$o/assets/web/voice/"
 & "$b/aapt2.exe" compile --dir android/res -o "$o/res.zip"
 & "$b/aapt2.exe" link -I $jar --manifest android/AndroidManifest.xml -A "$o/assets" -o "$o/base.apk" "$o/res.zip"
