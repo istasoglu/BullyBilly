@@ -107,7 +107,7 @@ function show(value,combo=0){
  }else glyph.textContent=value
  if(!reduce.matches){
    face.getAnimations().forEach(a=>a.cancel())
-   face.animate([{transform:'scale(.89)',opacity:.6},{transform:'scale(1.025)',offset:.65},{transform:'none'}],{duration:155,easing:'ease-out'})
+   face.animate([{transform:'scale(.96)',opacity:.15,filter:'blur(3px)'},{transform:'none',opacity:1,filter:'none'}],{duration:380,easing:'cubic-bezier(.3,.7,.3,1)'})
  }
  if(value==='0:')rest=setTimeout(()=>show('(:'),1500)
  else if(value==='(;')rest=setTimeout(()=>show('(:'),900)
