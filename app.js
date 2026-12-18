@@ -8,6 +8,7 @@ if(!memory.billy){memory.billy=true;memory.stance=1;memory.sense=1;memory.best=0
 const native=window.webkit?.messageHandlers?.billy
 let audio,bus,playing,watchdog,lastCatch=-Infinity
 const android=window.BillyAndroid
+if(android)document.getElementById('getApp')?.remove()
 function buzz(ms,amp=255){
  if(android)try{android.vibrate(Math.round(ms),Math.max(1,Math.min(255,Math.round(amp))));return}catch{}
  if(native)native.postMessage('tick');else navigator.vibrate?.(Math.round(ms))
