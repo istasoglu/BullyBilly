@@ -1,6 +1,6 @@
 // Bully Billy: the phone is the board. Flick it up, spin it, catch it.
 // motion.js reads the sensors, sound.js is Billy's voice, game.js keeps score.
-import {Engine,fromDevice,axes,TUNE} from './motion.js'
+import {Engine,fromDevice,axes,TUNE,Q} from './motion.js'
 import {makeSound} from './sound.js'
 import {Game,catalog,COLORS,MAX_MULT} from './game.js'
 const $=s=>document.querySelector(s)
@@ -38,12 +38,71 @@ function buzz(pattern,amp=255){
 function tapTick(){if(iosTap&&memory.haptics!==false)try{iosTap.click()}catch{}}
 addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{capture:true})
 
-// ---- Billy the board ----
+// ---- Billy: a box with a screen, on two legs ----
 const FACES={'(:':-90,'(;':-90,'O:':-90,'0:':-90,'D:':-90,'B)':90,'X(':90}
+const SIDES='<div class="side front"><div class=screen><span class=face>(:</span></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
 function build(deck){
- deck.innerHTML='<div class="side top"><span class=face>(:</span></div><div class="side bottom"><i class="wheels n"></i><span class=led>BULLY BILLY</span><i class="wheels s"></i></div>'
+ deck.innerHTML=SIDES
+ const stage=deck.parentElement,NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg')
+ svg.setAttribute('class','legs')
+ const feet=[-1,1].map(side=>{const p=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'ellipse');svg.append(p,f);return {side,p,f,x:null,y:null,step:null}})
+ let sh=stage.querySelector('.shadow');if(!sh){sh=document.createElement('div');sh.className='shadow';stage.prepend(sh)}
+ stage.prepend(svg)
+ return {deck,stage,svg,feet,sh,last:0}
 }
-build($('#menuDeck'));build($('#deck'))
+const menuBilly=build($('#menuDeck')),gameBilly=build($('#deck'))
+// Rotation (device frame) as three screen columns: where Billy's own x, y and z
+// end up on screen, with y pointing down and z toward you.
+function rot([w,x,y,z]){
+ const r00=1-2*(y*y+z*z),r01=2*(x*y-w*z),r02=2*(x*z+w*y)
+ const r10=2*(x*y+w*z),r11=1-2*(x*x+z*z),r12=2*(y*z-w*x)
+ const r20=2*(x*z-w*y),r21=2*(y*z+w*x),r22=1-2*(x*x+y*y)
+ return [[r00,-r10,r20],[-r01,r11,-r21],[r02,-r12,r22]]
+}
+// The legs: two bones each, solved every frame (inverse kinematics). Feet stay
+// planted on the floor while Billy is held and step when he leans too far; in
+// the air they tuck up on the way up and dangle on the way down.
+function pose(B,q,lift,phase,vz,t){
+ const {deck:el,stage,feet,sh}=B,W=el.offsetWidth,H=el.offsetHeight
+ if(!W)return
+ const dt=Math.min(.05,B.last?(t-B.last)/1000:1/60);B.last=t
+ const cx=el.offsetLeft+W/2,cy0=el.offsetTop+H/2,cy=cy0-lift,R=rot(q),P=1100,ox=stage.clientWidth/2,oy=stage.clientHeight/2
+ const at=(x,y,z)=>{const X=R[0][0]*x+R[1][0]*y+R[2][0]*z,Y=R[0][1]*x+R[1][1]*y+R[2][1]*z,Z=R[0][2]*x+R[1][2]*y+R[2][2]*z,k=P/(P-Z);return [ox+(cx+X-ox)*k,oy+(cy+Y-oy)*k]}
+ const L=W*.62,ground=cy0+H/2+L*.9,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+ const onFloor=phase==='hold'||phase==='hit'
+ for(const f of feet){
+   const hip=at(f.side*W*.26,H*.48,0),home=[cx+f.side*W*.3,ground]
+   if(f.x===null){f.x=home[0];f.y=home[1]}
+   const spring=(tx,ty,tau)=>{const k=1-Math.exp(-dt/tau);f.x+=(tx-f.x)*k;f.y+=(ty-f.y)*k}
+   if(onFloor&&dist(hip,home)<L*.99){
+     if(f.step){
+       const e=Math.min(1,(t-f.step.t0)/140),s=e*e*(3-2*e)
+       f.x=f.step.x+(home[0]-f.step.x)*s;f.y=ground-Math.sin(Math.PI*e)*W*.12
+       if(e>=1)f.step=null
+     }else if(f.y<ground-1)spring(home[0],ground,.035)
+     else if((Math.abs(f.x-home[0])>W*.15||dist(hip,[f.x,f.y])>L*.99)&&!feet.some(o=>o.step)){f.step={t0:t,x:f.x}}
+     if(!f.step&&f.y>=ground-1)f.y=ground
+   }else{
+     f.step=null
+     const tuck=phase==='air'&&vz>0?.6:.9
+     spring(hip[0]+f.side*W*.08,hip[1]+L*tuck,.05)
+   }
+   // Legs never stretch: a foot out of reach is pulled along.
+   let d=dist(hip,[f.x,f.y])
+   if(d>L*.995){const k=L*.995/d;f.x=hip[0]+(f.x-hip[0])*k;f.y=hip[1]+(f.y-hip[1])*k;d=L*.995}
+   // Knee: where the two half-length bones meet, bent outward.
+   const mx=(hip[0]+f.x)/2,my=(hip[1]+f.y)/2,h=Math.sqrt(Math.max(0,(L/2)**2-(d/2)**2))
+   let nx=-(f.y-hip[1])/(d||1),ny=(f.x-hip[0])/(d||1);if(nx*f.side<0){nx=-nx;ny=-ny}
+   const kx=mx+nx*h,ky=my+ny*h
+   f.p.setAttribute('d',`M${hip[0].toFixed(1)} ${hip[1].toFixed(1)}L${kx.toFixed(1)} ${ky.toFixed(1)}L${f.x.toFixed(1)} ${f.y.toFixed(1)}`)
+   f.p.setAttribute('stroke-width',(W*.075).toFixed(1))
+   f.f.setAttribute('cx',(f.x+f.side*W*.035).toFixed(1));f.f.setAttribute('cy',(f.y+W*.012).toFixed(1))
+   f.f.setAttribute('rx',(W*.1).toFixed(1));f.f.setAttribute('ry',(W*.048).toFixed(1));f.f.setAttribute('stroke-width',(W*.03).toFixed(1))
+ }
+ const sw=W*1.05,s=Math.max(.35,1-lift/(W*1.4))
+ sh.style.width=sw+'px';sh.style.height=W*.24+'px'
+ sh.style.transform=`translate(${cx-sw/2}px,${ground-W*.1}px) scale(${s})`;sh.style.opacity=s
+}
 const deck=$('#deck'),faceEl=deck.querySelector('.face')
 let faceTimer
 function face(text,ms=0){
@@ -63,13 +122,13 @@ function matrix([w,x,y,z]){
 // ---- the live loop: every sensor reading flows straight into sound and picture ----
 let now={phase:'hold',q:[1,0,0,0],spin:0,g:1},playing=false,score=0
 const engine=new Engine({on:event,live:s=>{now=s;sound.live(s)},mirror:memory.stance===-1?-1:1})
-const live=$('#live'),hint=$('#hint'),shadow=$('#shadow')
+const live=$('#live'),hint=$('#hint')
 function render(){
  const s=now
  // Up in the air, Billy rises a little with the throw and his shadow shrinks.
  const lift=s.phase==='air'?Math.min(90,Math.max(0,(s.h??0)*140)+18):0
  deck.style.transform=reduce.matches?'':`translateY(${-lift}px) ${matrix(s.q)}`
- shadow.style.transform=`translateX(-50%) scale(${1-lift/180})`;shadow.style.opacity=1-lift/150
+ pose(gameBilly,reduce.matches?[1,0,0,0]:s.q,reduce.matches?0:lift,s.phase,s.vz??0,performance.now())
  if(s.phase==='air'){
    const turned=Math.max(...s.angles.map(Math.abs))
    live.textContent=s.name||(turned>60?Math.round(turned/10)*10+'°':'')
@@ -81,6 +140,7 @@ function render(){
 const WHY={bounce:'It bounced off something',hard:'It hit the floor',still:'It landed on something',face:'Caught it upside down',short:'Not all the way round'}
 function event(kind,d){
  recLog(kind,d);clipLog(kind,d)
+ if(kind==='burp'){sound.burp();face('D:',900);if(playing)stamp('Burp','');return}
  if(!playing)return
  if(kind==='takeoff'){
    sound.pip();buzz(8,90);face('O:')
@@ -193,11 +253,20 @@ function hud(){
 }
 function frame(){
  if(playing){render();comboBar()}
+ else if(!$('#menu').hidden)idle(performance.now())
  particles()
  if(rec){const s=Math.floor((performance.now()-rec.t0)/1000);$('#recTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#recCount').textContent=rec.moves
    if(s>=240)recSave()}
  if(settingsD.open&&performance.now()-meterAt>200){meterAt=performance.now();$('#meter').textContent=now.g.toFixed(2)+' g · '+Math.round(now.spin)+'°/s · '+now.phase}
  requestAnimationFrame(frame)
+}
+// On the menu Billy just stands there, swaying and bobbing on his knees.
+function idle(t){
+ const s=t/1000,a=reduce.matches?0:.07*Math.sin(s*1.7),b=reduce.matches?0:.22*Math.sin(s*.6)
+ const q=Q.norm([Math.cos(a/2)*Math.cos(b/2),0,Math.cos(a/2)*Math.sin(b/2),Math.sin(a/2)*Math.cos(b/2)])
+ const lift=reduce.matches?0:menuBilly.deck.offsetWidth*.05*(1+Math.sin(s*3.4))/2
+ menuBilly.deck.style.transform=`translateY(${-lift}px) ${matrix(q)}`
+ pose(menuBilly,q,lift,'hold',0,t)
 }
 let meterAt=0
 const settingsD=$('#settingsD')

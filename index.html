@@ -22,18 +22,25 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
  -webkit-mask-image:linear-gradient(to top,#000 10%,transparent 85%);mask-image:linear-gradient(to top,#000 10%,transparent 85%);animation:roll 6s linear infinite}
 @keyframes roll{to{background-position:0 48px}}
 
-/* Billy, the board: grip side shows his face, underside his red LED name */
-.stage{perspective:1100px;display:grid;place-items:center}
-.deck{--w:min(44vw,27dvh,240px);position:relative;width:var(--w);height:calc(var(--w)*2.15);transform-style:preserve-3d;will-change:transform}
-.side{position:absolute;inset:0;border-radius:50%/23%;backface-visibility:hidden;-webkit-backface-visibility:hidden;display:grid;place-items:center;overflow:hidden}
-.side.top{box-shadow:inset 0 0 0 3px var(--g),0 0 40px #60ff8a30;
- background-image:radial-gradient(#ffffff09 1px,transparent 1.2px),radial-gradient(circle at 50% 40%,#16221b,#0a0f0c 70%);background-size:5px 5px,100% 100%}
-.side.bottom{transform:rotateY(180deg);background:repeating-linear-gradient(135deg,#0c0f0d 0 12px,#141a16 12px 24px);box-shadow:inset 0 0 0 3px #3a1717,0 0 30px #ff3b3b33}
-.face{display:inline-block;font:bold calc(var(--w)*.7)/1 ui-monospace,Menlo,monospace;letter-spacing:-.13em;padding-right:.13em;color:var(--g);text-shadow:0 0 22px #41ff7966;white-space:nowrap;transition:transform .12s}
-.led{writing-mode:vertical-rl;font:700 calc(var(--w)*.2)/1 'Courier New',ui-monospace,monospace;letter-spacing:.08em;color:var(--red);text-shadow:0 0 6px var(--red),0 0 18px #ff3b3b88}
-.wheels{position:absolute;left:18%;right:18%;height:9%;border-radius:40%;background:#1c1f1d;box-shadow:inset 0 0 0 2px #2c332f}
-.wheels.n{top:11%}.wheels.s{bottom:11%}
-.shadow{position:absolute;width:calc(min(44vw,27dvh,240px)*.95);height:calc(min(44vw,27dvh,240px)*.28);border-radius:50%;background:radial-gradient(#000c,transparent 70%);top:calc(50% + min(44vw,27dvh,240px)*1.2);left:50%;transform:translateX(-50%)}
+/* Billy: a light grey box with a black screen, standing on two little legs */
+.stage{perspective:1100px;display:grid;place-items:center;position:relative}
+.deck{--w:min(46vw,25dvh,230px);--h:calc(var(--w)*.84);--d:calc(var(--w)*.66);position:relative;width:var(--w);height:var(--h);margin-bottom:calc(var(--w)*.62);transform-style:preserve-3d;will-change:transform;z-index:1}
+.side{position:absolute;left:50%;top:50%;backface-visibility:hidden;-webkit-backface-visibility:hidden;border-radius:calc(var(--w)*.05)}
+.side.front,.side.back{width:var(--w);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--w)/-2)}
+.side.front{transform:translateZ(calc(var(--d)/2));background:linear-gradient(165deg,#f3f3ee,#d4d4ce);box-shadow:inset 0 0 0 1px #ffffff90,inset 0 calc(var(--w)*-.03) calc(var(--w)*.06) #0000001c}
+.side.back{transform:rotateY(180deg) translateZ(calc(var(--d)/2));background:linear-gradient(165deg,#dedcd6,#c3c3bd)}
+.side.left,.side.right{width:var(--d);height:var(--h);margin:calc(var(--h)/-2) 0 0 calc(var(--d)/-2);background:linear-gradient(90deg,#cbcbc5,#b8b8b2)}
+.side.right{transform:rotateY(90deg) translateZ(calc(var(--w)/2))}
+.side.left{transform:rotateY(-90deg) translateZ(calc(var(--w)/2))}
+.side.top,.side.bottom{width:var(--w);height:var(--d);margin:calc(var(--d)/-2) 0 0 calc(var(--w)/-2)}
+.side.top{transform:rotateX(90deg) translateZ(calc(var(--h)/2));background:linear-gradient(#f0f0eb,#dadad4)}
+.side.bottom{transform:rotateX(-90deg) translateZ(calc(var(--h)/2));background:#a8a8a2}
+.screen{position:absolute;inset:9% 9% 14%;border-radius:12%/15%;background:radial-gradient(ellipse at 42% 32%,#151b17,#020302 72%);box-shadow:inset 0 0 0 2px #00000060,inset 0 3px 12px #000;display:grid;place-items:center;overflow:hidden}
+.face{display:inline-block;font:bold calc(var(--w)*.46)/1 ui-monospace,Menlo,monospace;letter-spacing:-.13em;padding-right:.13em;color:var(--g);text-shadow:0 0 18px #41ff7966;white-space:nowrap;transition:transform .12s}
+.legs{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:0}
+.legs path{fill:none;stroke:#2c2f2d;stroke-linecap:round;stroke-linejoin:round}
+.legs ellipse{fill:#d6d6d0;stroke:#2c2f2d}
+.shadow{position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(#000c,transparent 70%);pointer-events:none}
 .rainbow .face{animation:hue 3s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
 
 /* Menu */
@@ -41,8 +48,7 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 .brand{display:flex;flex-direction:column;align-items:center;line-height:.86;font-size:min(22vw,11dvh);color:#fff;text-shadow:0 .05em 0 #000,0 0 .25em var(--g);-webkit-text-stroke:.03em #000;paint-order:stroke fill}
 .brand span:last-child{color:var(--g)}
 #menu .stage{flex:1;min-height:0}
-#menu .deck{--w:min(30vw,17dvh,170px);animation:bob 3.4s ease-in-out infinite}
-@keyframes bob{50%{transform:translateY(-4%) rotateZ(-4deg)}}
+#menu .deck{--w:min(34vw,15dvh,160px)}
 .big{font:400 min(13vw,58px)/1 Anton,Impact,sans-serif;letter-spacing:.06em;color:#000;background:var(--g);width:min(84vw,360px);padding:16px 0 13px;border-radius:18px;box-shadow:0 6px 0 #1f7a3e,0 0 36px #60ff8a55}
 .big:active{transform:translateY(4px);box-shadow:0 2px 0 #1f7a3e}
 nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(84vw,360px);margin-top:14px}
@@ -61,7 +67,7 @@ nav button{font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.08em;backgrou
 #mult{font:400 24px/1 Anton,Impact,sans-serif;color:#fff;min-width:2.4em}
 #drain{position:absolute;left:0;right:0;bottom:-7px;height:3px;background:var(--g);transform-origin:left;opacity:.7;transform:scaleX(0)}
 #game .stage{position:absolute;inset:0}
-#live{position:absolute;left:0;right:0;top:calc(50% + min(44vw,27dvh,240px)*1.12 + 10px);text-align:center;font:400 min(9vw,40px)/1 Anton,Impact,sans-serif;letter-spacing:.04em;color:#fff;opacity:0;text-shadow:0 0 14px var(--g);transition:opacity .08s;pointer-events:none;text-transform:uppercase}
+#live{position:absolute;left:0;right:0;top:calc(50% + min(46vw,25dvh,230px)*.8);text-align:center;font:400 min(9vw,40px)/1 Anton,Impact,sans-serif;letter-spacing:.04em;color:#fff;opacity:0;text-shadow:0 0 14px var(--g);transition:opacity .08s;pointer-events:none;text-transform:uppercase}
 #hint{position:absolute;left:0;right:0;bottom:max(46px,calc(env(safe-area-inset-bottom) + 30px));text-align:center;font:700 13px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;margin:0;padding:0 20px}
 #hint.warn{color:var(--red)}
 #clip{position:absolute;right:16px;top:calc(max(14px,env(safe-area-inset-top)) + 62px);z-index:2;border-radius:999px;border:1.5px solid #5a1f1f;background:#140808cc;color:#ffd9d9;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:1.5px;padding:9px 14px}
@@ -112,7 +118,7 @@ select{background:#1b2821;color:var(--g);font:inherit;border:0;padding:10px;bord
 #colors{display:flex;flex-wrap:wrap;gap:10px}#colors button{width:34px;height:34px;border-radius:50%;padding:0;font-size:11px;color:#000}#colors button.on{outline:2px solid #fff;outline-offset:3px}#colors button:disabled{opacity:.25;color:#fff}
 #meter{font:12px ui-monospace,Menlo,monospace;color:var(--dim)}
 a{color:var(--g)}
-@media(prefers-reduced-motion:reduce){#room::after,#menu .deck{animation:none}}
+@media(prefers-reduced-motion:reduce){#room::after{animation:none}}
 </style></head>
 <body>
 <div id=room></div>
@@ -136,8 +142,8 @@ a{color:var(--g)}
 </section>
 
 <div id=how hidden>
- <h2>HOW TO SKATE BILLY</h2>
- <div class=step><b>1</b><span>Hold him flat, screen up, like a board under your feet.</span></div>
+ <h2>HOW TO PLAY BILLY</h2>
+ <div class=step><b>1</b><span>Hold him flat, screen up.</span></div>
  <div class=step><b>2</b><span>Flick him up out of your hand and spin him.</span></div>
  <div class=step><b>3</b><span>Catch him screen up. Billy calls the trick the moment you do.</span></div>
  <small>Spin along the long side for flips, flat like a plate for shuvits, end over end for impossibles. Drop him and it's a fail. Chain tricks before the bar runs out to push the multiplier up to ×5.</small>

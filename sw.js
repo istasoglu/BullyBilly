@@ -1,4 +1,4 @@
-const version='pip-motion-v31'
+const version='pip-motion-v32'
 const files=['./','./index.html','./manifest.webmanifest','./app.js','./motion.js','./sound.js','./game.js','./icon.png','./Anton-Regular.ttf','./voice/credits.txt',...['hello','poke','pet','shake','ouch','fly','drop','trick','tap'].map(k=>'./voice/'+k+'.wav')]
 self.oninstall=e=>e.waitUntil((async()=>{
  const cache=await caches.open(version)

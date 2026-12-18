@@ -100,6 +100,8 @@ export const TUNE={
  FACE_UP:-.3,     // caught with the screen facing down more than this is a fail (on its edge is fine: the hand grabs it any way)
  COOL_MS:450,     // after a verdict, ignore the shaking that follows
  SYL_HI:.8, SYL_LO:.4, SYL_GAP:55, // shake syllables
+ TAP_G:.12,       // a finger tap on the back jolts the phone this much toward the screen side
+ TAP_GAP:[90,600],// two taps this far apart (ms) make Billy burp
  PUSH_DEAD:.12, PUSH_LEAK:.35, MAX_V0:8,
 }
 
@@ -166,6 +168,7 @@ export class Engine{
          }
        }
      }
+     if(this.phase==='hold')this.tapStep(t,g,a,spin,prevA)
    }else if(this.phase==='air')this.airStep(t,dt,g,a,v,spin)
    else if(this.phase==='hit')this.hitStep(t,dt,g,v,spin)
    this.emit(t,g,spin,syllable)
@@ -179,6 +182,17 @@ export class Engine{
      s.vz=f.v0-9.81*el;s.h=f.v0*el-4.905*el*el
    }
    this.live(s)
+ }
+ // A light tap on the back while the phone stands upright: a quick jolt
+ // through the screen, with almost no turn and nothing else moving.
+ tapStep(t,g,a,spin,prevA){
+   if(!prevA||t<this.coolUntil)return
+   const upright=g>.7&&g<1.4&&Math.abs(a[1])/g>.75
+   const dz=Math.abs(a[2]-prevA[2]),side=Math.hypot(a[0]-prevA[0],a[1]-prevA[1])
+   const quiet=t-this.lastSyl>500&&spin<90
+   if(!(upright&&quiet&&dz>TUNE.TAP_G&&dz>1.5*side)||t-(this.lastTap??-1e9)<TUNE.TAP_GAP[0])return
+   const gap=t-(this.lastTap??-1e9);this.lastTap=t
+   if(gap<=TUNE.TAP_GAP[1]){this.lastTap=-1e9;this.coolUntil=t+500;this.on('burp',{})}
  }
  holdStep(t,dt,g,a,v,spin,prevA){
    if(t<this.coolUntil){this.low=0;return}

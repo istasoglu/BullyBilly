@@ -120,6 +120,20 @@ for(const hz of [50,60,100,200]){
  ok(takeoffs.every((t,i)=>impacts[i]-t>=80),'real flips pip before the catch')
 }
 
+// ---- two light taps on the back of an upright phone: Billy burps ----
+for(const hz of [60,100]){
+ const burps=taps=>{let n=0;const e=new Engine({on:k=>{if(k==='burp')n++}});const dt=1000/hz
+   for(let t=0;t<3000;t+=dt){const hit=taps.some(x=>t>=x&&t<x+dt);e.sample(t,[0,.98,.15+(hit?.35:0)],[1,-2,1])}
+   return n}
+ check(burps([1000,1250]),1,'double tap burps @'+hz)
+ check(burps([1000]),0,'one tap does not @'+hz)
+ check(burps([1000,1900]),0,'taps too far apart @'+hz)
+ // Flat on the table, a tap is not a burp.
+ let n=0;const e=new Engine({on:k=>{if(k==='burp')n++}})
+ for(let t=0;t<3000;t+=1000/hz){const hit=[1000,1250].some(x=>t>=x&&t<x+1000/hz);e.sample(t,[0,.1,.99+(hit?.35:0)],[0,0,0])}
+ check(n,0,'flat taps do not burp @'+hz)
+}
+
 // ---- game ----
 check([1,2,3,4,9,20].map(comboMult),[1,1.5,2,2.5,5,5])
 const mem={},g=new Game(mem,()=>{})
