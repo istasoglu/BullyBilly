@@ -34,8 +34,9 @@ function spinOffset(v,a,speed){
  return Math.hypot(...offset)<=.073?offset:null
 }
 const MIN_FLIGHT=145, MAX_FLIGHT=1200, SETTLE=115
+const sp=a=>a.map(x=>Math.round(x)).join(' / ')+'°'
 export class Detector{
- constructor(send,cue=()=>{}){this.send=send;this.cue=cue;this.mirror=1;this.sensitivity=1;this.reset()}
+ constructor(send,cue=()=>{}){this.send=send;this.cue=cue;this.mirror=1;this.sensitivity=1;this.why=()=>{};this.reset()}
  reset(){
    if(this.flight?.sounding)this.cue("cancel")
    this.last=null;this.run=null;this.until=0;this.pulses=[];this.high=false
@@ -73,7 +74,7 @@ export class Detector{
          f.angles=f.angles.map((x,i)=>x+(v[i]+f.v[i])*.5*dt)
          f.travel+=(raw+Math.hypot(...f.v))*.5*dt
          f.v=v;f.points++
-         if(t-f.start>MAX_FLIGHT)this.reset()
+         if(t-f.start>MAX_FLIGHT){this.why('in the air too long (>1.2 s)');this.reset()}
          else if(!f.sounding&&t-f.start>=55&&f.points>=3){f.sounding=true;this.cue('fly')}
          return
        }
@@ -85,24 +86,26 @@ export class Detector{
        f.angles=f.angles.map((x,i)=>x+f.v[i]*tail)
        f.travel+=Math.hypot(...f.v)*tail
        if(f.duration<MIN_FLIGHT||f.points<5||f.duration>MAX_FLIGHT){
+         this.why(`air too short: ${Math.round(f.duration)} ms (need ${MIN_FLIGHT})  spin ${sp(f.angles)}`)
          this.reset()
          if(g>5.5)this.finish(t,'drop',g)
          return
        }
        f.name=trick(f.angles,this.mirror)
+       this.why(`airborne ${Math.round(f.duration)} ms  spin x/y/z ${sp(f.angles)}  → ${f.name||'no trick shape'}`)
      }
      const age=t-f.end
      f.peak=Math.max(g,f.peak)
      if(age<=100&&g>=1.55&&f.catchAt===undefined){
        f.catchAt=t;this.cue('catch')
      }
-     if(f.peak>5.5)return this.finish(t,'drop',f.peak)
+     if(f.peak>5.5){this.why(`caught too hard (${f.peak.toFixed(1)} g)`);return this.finish(t,'drop',f.peak)}
 
      if(f.catchAt===undefined){
-       if(age>100)this.reset()
+       if(age>100){this.why(`no catch felt (need a ≥1.55 g bump) spin ${sp(f.angles)}`);this.reset()}
        return
      }
-     if(t-f.catchAt>320||(!f.still&&t-f.catchAt>190))return this.finish(t,'drop',f.peak)
+     if(t-f.catchAt>320||(!f.still&&t-f.catchAt>190)){this.why('did not settle flat & still after catch (up='+(Number.isFinite(up)?up.toFixed(2):'?')+')');return this.finish(t,'drop',f.peak)}
      if(g<.68||g>1.35||raw>105||linear>.72){
        f.still=null
        return
@@ -111,16 +114,19 @@ export class Detector{
      if(up<.55){
        f.still=null
        f.tilt??=t
-       if(t-f.tilt>=40)return this.finish(t,'drop',f.peak)
+       if(t-f.tilt>=40){this.why(`landed tilted, not screen-up (up=${up.toFixed(2)})`);return this.finish(t,'drop',f.peak)}
        return
      }
      f.tilt=null
      f.still??=t
      if(t-f.still<SETTLE)return
-     if(f.name&&Math.hypot(...f.angles)>=.65*f.travel)
-       return this.finish(t,'trick',f.peak,f.name)
+     if(f.name&&Math.hypot(...f.angles)>=.65*f.travel){
+       this.why('✓ '+f.name+'  '+sp(f.angles))
+       return this.finish(t,'trick',f.peak,f.name)}
      if(!f.name&&f.travel<110&&f.duration>=450)
        return this.finish(t,'air',f.peak,'',f.duration)
+     if(f.name)this.why(`spin too messy: ${Math.round(Math.hypot(...f.angles))}° net of ${Math.round(f.travel)}° turned`)
+     else this.why(`spin ${sp(f.angles)} is not a trick (need ~180°+ on one axis)`)
      if(f.travel>=110)return this.finish(t,'drop',f.peak)
      this.reset();return
    }

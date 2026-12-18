@@ -155,6 +155,11 @@ function react(k,data={},demo=false){
  speak(k)
 }
 const detector=new Detector(react,cue)
+// On-screen trick readout: what Billy felt on the last jump and why it did or didn't count.
+const why=document.createElement('div')
+why.style.cssText='position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;font:12px/1.35 monospace;color:#8f8;opacity:.8;pointer-events:none;padding:0 10px;white-space:pre-wrap'
+document.body.append(why)
+detector.why=m=>{why.textContent=m}
 for(const [id,key] of [['sense','sensitivity'],['stance','mirror']]){
  const el=$('#'+id);el.value=memory[id];detector[key]=+el.value
  el.onchange=()=>{memory[id]=detector[key]=+el.value;detector.reset();save()}
@@ -358,7 +363,8 @@ function pullTick(){
  if(pull.gaveAt!=null&&pull.ratio<1&&pull.last)stretch(pull.last)
  else draw(...pull.at,r,0,pull.fade)
  if(r>.02)buzz(android?48:8+30*r,12+243*Math.pow(r,1.4))
- if(pull.fade>=1&&r>=.99){pressed=true;buzz(140,255);release();menu()}
+ if(pull.fade>=1&&r>=.99&&!pull.ready){pull.ready=true;buzz(60,255)}
+ else if(pull.ready&&r<.99)pull.ready=false
 }
 function release(){
  if(!pull)return
@@ -413,7 +419,7 @@ face.onpointerup=e=>{
  const distance=Math.hypot(e.clientX-start[0],e.clientY-start[1])
  if(!pull&&performance.now()-touchAt<WINDOW){clearTimeout(touchTimer);touchLanded()}
  start=null
- if(pull){release();return}
+ if(pull){const open=pull.ready;release();if(open){pressed=true;buzz(140,255);menu()}return}
  if(!activated)return wake()
  if(!pressed&&distance>25)react('pet')
  else if(!pressed&&performance.now()-touchAt>420)react('poke')
