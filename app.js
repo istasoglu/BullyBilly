@@ -24,6 +24,7 @@ function stopSound(){
 function cue(k){
  if(k==='stop'||k==='cancel')return stopSound()
  if(k==='catch'){stopSound();lastCatch=performance.now();land();buzz(35,200);return}
+ if(glyph.textContent!=='0:'&&!glyph.classList.contains('trick'))show('0:')
  speak('fly',true,{rate:.88+Math.random()*.24})
  clearTimeout(watchdog);watchdog=setTimeout(stopSound,1300)
 }
@@ -88,7 +89,7 @@ let rest,streak=0,lastTrick=-Infinity
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 function show(value,combo=0){
  clearTimeout(rest)
- const title=!['(:','D:','):'].includes(value)
+ const title=!['(:','D:','):','0:','(;'].includes(value)
  glyph.classList.toggle('trick',title)
  if(title){
    const rows=value.toUpperCase().split(' ')
@@ -108,7 +109,18 @@ function show(value,combo=0){
    face.getAnimations().forEach(a=>a.cancel())
    face.animate([{transform:'scale(.89)',opacity:.6},{transform:'scale(1.025)',offset:.65},{transform:'none'}],{duration:155,easing:'ease-out'})
  }
- if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1250:2920)
+ if(value==='0:')rest=setTimeout(()=>show('(:'),1500)
+ else if(value==='(;')rest=setTimeout(()=>show('(:'),900)
+ else if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1250:2920)
+ idle()
+}
+// Rare wink: after a good stretch of nothing, sometimes "(;" then back to "(:".
+let winkTimer
+function idle(){
+ clearTimeout(winkTimer)
+ winkTimer=setTimeout(()=>{
+   if(glyph.textContent==='(:'&&!start&&!detector.flight&&!document.hidden&&Math.random()<.6)show('(;');else idle()
+ },25000+Math.random()*50000)
 }
 function wireTick(){
  if(!audio||memory.mute)return
@@ -136,7 +148,7 @@ function react(k,data={},demo=false){
  }
  if(['drop','ouch','shake'].includes(k)){
    if(!demo)lastTrick=-Infinity
-   show('D:')
+   show(k==='shake'?'0:':'D:')
  }
  if(k!=='trick')buzz(k==='drop'?90:50,k==='drop'?255:170)
  if(k==='shake'){stopSound();rattle();return}
@@ -258,12 +270,14 @@ function strength(){
 }
 function hardPress(){
  if(pressed||pull||!start)return
+ const p=touchInfo.pressure?(touchInfo.pressure-.15)/.6:0
+ if(Math.max(p,(jolt-.04)/.55)<.95)return
  pressed=true;react('ouch')
 }
 function touchLanded(){
  if(!start||pull||pressed)return
  const s=strength()
- if(s>=.8)return hardPress()
+ if(s>=.95&&(pressed=false,hardPress(),pressed))return
  speak('tap',false,{gain:.15+.75*s,rate:1.3-.45*s})
  buzz(8+22*s,40+180*s)
 }
