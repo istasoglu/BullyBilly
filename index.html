@@ -17,9 +17,9 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 
 /* Background: Billy's own dark room with a green grid floor */
 #room{position:fixed;inset:0;background:linear-gradient(#f2f3f6 0%,#e7eaee 52%,#c9d0d2 100%);z-index:-2;overflow:hidden}
-#room::after{content:'';position:absolute;left:-60%;right:-60%;bottom:-6%;height:60%;transform:perspective(420px) rotateX(66deg);transform-origin:bottom;
- background-color:#d3dadb;background-image:linear-gradient(#26303a55 2px,transparent 2px),linear-gradient(90deg,#26303a55 2px,transparent 2px);background-size:64px 64px;
- -webkit-mask-image:linear-gradient(to top,#000 40%,transparent 98%);mask-image:linear-gradient(to top,#000 40%,transparent 98%);animation:roll 6s linear infinite}
+#room::after{content:'';position:absolute;left:-80%;right:-80%;bottom:-20%;height:72%;transform:perspective(520px) rotateX(58deg);transform-origin:bottom;
+ background-color:#d3dadb;background-image:linear-gradient(#26303a80 3px,transparent 3px),linear-gradient(90deg,#26303a80 3px,transparent 3px);background-size:90px 90px;
+ -webkit-mask-image:linear-gradient(to top,#000 70%,transparent 100%);mask-image:linear-gradient(to top,#000 70%,transparent 100%);animation:roll 6s linear infinite}
 #room i{position:absolute;bottom:52%;display:block;box-shadow:inset -10px 0 0 #00000022}
 #room i:nth-child(1){left:4%;width:15%;height:9%;background:#e07a2c}
 #room i:nth-child(2){left:26%;width:5%;height:7%;background:#d9683a}
@@ -49,9 +49,9 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 .face .dot{fill:var(--g);stroke:none}
 .face .solid{fill:var(--g)}
 .legs{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:0}
-.legs .bone{fill:#ececf0;stroke:#b9b9c1;stroke-width:1;stroke-linejoin:round}
-.legs .joint{fill:#f6f6f9;stroke:#b9b9c1;stroke-width:1}
-.legs .foot{fill:#e2e2e8;stroke:#a9a9b2;stroke-width:1;stroke-linejoin:round}
+.legs .bone{fill:#f1f1f4;stroke:#8d929b;stroke-width:1.5;stroke-linejoin:round}
+.legs .joint{fill:#fafafc;stroke:#8d929b;stroke-width:1.5}
+.legs .foot{fill:#e4e4ea;stroke:#7f848d;stroke-width:1.5;stroke-linejoin:round}
 .shadow{position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(#1c2a3366,transparent 70%);pointer-events:none}
 .rainbow .face{animation:hue 3s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
 
