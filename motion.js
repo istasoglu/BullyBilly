@@ -25,117 +25,67 @@ export function trick([x,y,z],mirror=1){
  if(s && Math.abs(z)>145)return (z<0?'FS ':'')+(s===1?'':deg(s))+'Shuvit'
  return ''
 }
-// An IMU away from the spin axis can still measure centripetal acceleration.
-// A steady, perpendicular load consistent with a small sensor offset is a
-// candidate only after a launch. Ordinary gravity alone is never sufficient.
-function spinOffset(v,a,speed){
- if(!a||speed<430)return null
- const w=speed*Math.PI/180
- const axial=a.reduce((n,x,i)=>n+x*v[i]/speed,0)
- if(Math.abs(axial)>.19)return null
- const offset=a.map((x,i)=>(x-axial*v[i]/speed)*9.80665/(w*w))
- return Math.hypot(...offset)<=.073?offset:null
-}
-const MIN_FLIGHT=145, MAX_FLIGHT=1200, SETTLE=115
 const sp=a=>a.map(x=>Math.round(x)).join(' / ')+'°'
+// Tricks are read from the gyro alone: a burst of spin that starts and stops.
+// Free fall is not required (a fast spin puts centripetal g on the sensor), so
+// tossed, caught or rolled-in-hand flips all count. The net turn decides the name.
+const ON=240, QUIET=90, QUIET_MS=70, MAX_SPIN=1800, AIR_LOW=.45, AIR_MS=170
 export class Detector{
  constructor(send,cue=()=>{}){this.send=send;this.cue=cue;this.mirror=1;this.sensitivity=1;this.why=()=>{};this.reset()}
  reset(){
-   if(this.flight?.sounding)this.cue("cancel")
+   if(this.flight?.sounding)this.cue('cancel')
    this.last=null;this.run=null;this.until=0;this.pulses=[];this.high=false
-   this.flight=null;this.launch=-Infinity;this.speed=0
+   this.flight=null;this.free=null;this.speed=0
  }
- sample(t,g,v,linear=0,up=null,a=null){
+ sample(t,g,v,linear=0,up=null){
    if(![t,g,linear,...v].every(Number.isFinite)||g<0){this.reset();return}
-   if(this.last!==null&&(t-this.last>85||t<=this.last))this.reset()
-   const dt=this.last===null?0:(t-this.last)/1000;this.last=t
+   if(this.last!==null&&t<=this.last)return
+   const dt=this.last===null?0:Math.min(.05,(t-this.last)/1000);this.last=t
    if(t<this.until)return
    const raw=Math.hypot(...v),shock=g*this.sensitivity
    this.speed+=(raw-this.speed)*(1-Math.exp(-dt/.032))
    const pulse=Math.max(shock,linear*this.sensitivity*2.15)
    this.pulses=this.pulses.filter(p=>t-p<720)
-   if(pulse>1.92&&!this.high){
-     this.high=true
-     if(!this.pulses.length||t-this.pulses.at(-1)>85)this.pulses.push(t)
-   }
+   if(pulse>1.92&&!this.high){this.high=true;if(!this.pulses.length||t-this.pulses.at(-1)>85)this.pulses.push(t)}
    if(pulse<1.38)this.high=false
 
+   // Plain toss: low g for a while with no real spin -> air time.
+   if(g<AIR_LOW){this.free??={start:t,spin:0};this.free.spin+=raw*dt}
+   else if(this.free){
+     const fr=this.free;this.free=null
+     if(!this.flight&&t-fr.start>=AIR_MS&&fr.spin<110)return this.finish(t,'air',g,'',t-fr.start)
+   }
+
    let f=this.flight
-   if(!f&&g>=1.48&&g<5.5)this.launch=t
-   const offset=spinOffset(v,a,raw)
-   const light=g<(f?.low ? .43 : .32)+(f&&raw>250?Math.min(.4,(raw-250)/1500):0)
-   if(!f&&t-this.launch<=190&&(light||(offset&&g<1.3))){
-     f=this.flight={start:t,v,angles:[0,0,0],low:light,offset,points:1,travel:0,peak:0,still:null}
-     this.run=null;this.pulses=[];this.launch=-Infinity
+   if(!f&&raw>ON){
+     f=this.flight={start:t,angles:[0,0,0],travel:0,v,quiet:null,low:0,peak:g}
+     this.run=null
      return
    }
    if(f){
-     if(f.end===undefined){
-       const steady=offset&&f.offset&&g<1.45&&Math.hypot(...offset.map((x,i)=>x-f.offset[i]))<.012
-       if(light||steady){
-         f.low=light
-         f.angles=f.angles.map((x,i)=>x+(v[i]+f.v[i])*.5*dt)
-         f.travel+=(raw+Math.hypot(...f.v))*.5*dt
-         f.v=v;f.points++
-         if(t-f.start>MAX_FLIGHT){this.why('in the air too long (>1.2 s)');this.reset()}
-         else if(!f.sounding&&t-f.start>=55&&f.points>=3){f.sounding=true;this.cue('fly')}
-         return
-       }
-       if(f.sounding){f.sounding=false;this.cue('stop')}
-       f.end=t
-       f.duration=t-f.start
-       // Cover the last sample interval without integrating the catch itself.
-       const tail=Math.min(.034,dt)
-       f.angles=f.angles.map((x,i)=>x+f.v[i]*tail)
-       f.travel+=Math.hypot(...f.v)*tail
-       if(f.duration<MIN_FLIGHT||f.points<5||f.duration>MAX_FLIGHT){
-         this.why(`air too short: ${Math.round(f.duration)} ms (need ${MIN_FLIGHT})  spin ${sp(f.angles)}`)
-         this.reset()
-         if(g>5.5)this.finish(t,'drop',g)
-         return
-       }
-       f.name=trick(f.angles,this.mirror)
-       this.why(`airborne ${Math.round(f.duration)} ms  spin x/y/z ${sp(f.angles)}  → ${f.name||'no trick shape'}`)
+     f.angles=f.angles.map((x,i)=>x+(v[i]+f.v[i])*.5*dt)
+     f.travel+=(raw+Math.hypot(...f.v))*.5*dt
+     f.v=v;f.peak=Math.max(f.peak,g)
+     if(g<AIR_LOW)f.low+=dt*1000
+     if(!f.sounding&&t-f.start>=60&&(f.low>=40||f.travel>200)){f.sounding=true;this.cue('fly')}
+     if(raw<QUIET)f.quiet??=t;else f.quiet=null
+     const done=f.quiet!==null&&t-f.quiet>=QUIET_MS
+     if(!done&&t-f.start<MAX_SPIN)return
+     const name=trick(f.angles,this.mirror),net=Math.hypot(...f.angles)
+     this.why(`spin ${sp(f.angles)} net ${Math.round(net)} of ${Math.round(f.travel)} → ${name||'-'}`)
+     if(name&&net>=.55*f.travel&&f.travel<2*360*7){
+       if(f.sounding){f.sounding=false;this.cue('catch')}
+       return this.finish(t,'trick',f.peak,name)
      }
-     const age=t-f.end
-     f.peak=Math.max(g,f.peak)
-     if(age<=140&&g>=1.25&&f.catchAt===undefined){
-       f.catchAt=t;this.cue('catch')
-     }
-     if(!f.name&&f.peak>5.5){this.why(`caught too hard (${f.peak.toFixed(1)} g)`);return this.finish(t,'drop',f.peak)}
-
-     if(f.catchAt===undefined){
-       if(age>140){this.why(`no catch felt (need a ≥1.55 g bump) spin ${sp(f.angles)}`);this.reset()}
-       return
-     }
-     if(t-f.catchAt>650||(!f.still&&t-f.catchAt>450)){if(f.name)return this.finish(t,'trick',f.peak,f.name);if(f.travel<110)return this.finish(t,'air',f.peak,'',f.duration);this.why('did not settle flat & still after catch (up='+(Number.isFinite(up)?up.toFixed(2):'?')+')');return this.finish(t,'drop',f.peak)}
-     if(g<.6||g>1.45||raw>160||linear>.9){
-       f.still=null
-       return
-     }
-     if(!Number.isFinite(up)){f.still=null;return}
-     if(up<.55){
-       f.still=null
-       f.tilt??=t
-       if(t-f.tilt>=40&&(!f.name||up<.2)){this.why(`landed tilted, not screen-up (up=${up.toFixed(2)})`);return this.finish(t,'drop',f.peak)}
-       return
-     }
-     f.tilt=null
-     f.still??=t
-     if(t-f.still<SETTLE)return
-     if(f.name&&Math.hypot(...f.angles)>=.65*f.travel){
-       this.why('✓ '+f.name+'  '+sp(f.angles))
-       return this.finish(t,'trick',f.peak,f.name)}
-     if(!f.name&&f.travel<110)
-       return this.finish(t,'air',f.peak,'',f.duration)
-     if(f.name)this.why(`spin too messy: ${Math.round(Math.hypot(...f.angles))}° net of ${Math.round(f.travel)}° turned`)
-     else this.why(`spin ${sp(f.angles)} is not a trick (need ~180°+ on one axis)`)
-     if(f.name)return this.finish(t,'trick',f.peak,f.name)
-     if(f.travel>=110)return this.finish(t,'drop',f.peak)
-     this.reset();return
+     if(f.sounding){f.sounding=false;this.cue('stop')}
+     const flew=f.low>=AIR_MS
+     this.flight=null
+     if(flew&&f.travel<120)return this.finish(t,'air',f.peak,'',f.low)
+     if(flew&&f.travel>=150)return this.finish(t,'drop',f.peak)
+     return
    }
 
-   // The grounded path can react to knocks and shakes, never award points.
+   // The grounded path reacts to knocks and shakes, never awards points.
    if(shock>2.95||this.pulses.length>=3)this.run??={start:t,peak:0}
    const r=this.run;if(!r)return
    r.peak=Math.max(g,r.peak)

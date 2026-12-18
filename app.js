@@ -52,15 +52,15 @@ async function speak(k,loop=false,{gain,rate=1}={}){
  if(memory.mute||document.hidden)return
  if(native){native.postMessage(loop?'loop':k);return}
  if(memory.mute||!audio)return
- const id=++sequence
+ const id=loop?++sequence:sequence
  const buffer=await clip(k)
- if(!buffer||id!==sequence||memory.mute||document.hidden)return
- if(bus)bus.gain.setTargetAtTime(0,audio.currentTime,.009)
- bus=audio.createGain();bus.gain.value=gain??(k==="tap"?.52:1);bus.connect(audio.destination)
+ if(!buffer||(loop&&id!==sequence)||memory.mute||document.hidden)return
+ const out=audio.createGain();out.gain.value=gain??(k==="tap"?.52:1);out.connect(audio.destination)
  const source=audio.createBufferSource()
- playing=source;source.loop=loop
+ if(loop){if(playing)try{playing.stop()}catch{};playing=source;bus=out}
+ source.loop=loop
  source.buffer=buffer;source.playbackRate.value=rate*(loop?1:.95+Math.random()*.1)
- source.connect(bus)
+ source.connect(out)
  source.start()
 }
 // Synth helpers: a short board-landing clack and a rattly shake.
@@ -123,12 +123,12 @@ function show(value,combo=0){
  }else glyph.textContent=value
  if(!reduce.matches){
    face.getAnimations().forEach(a=>a.cancel())
-   face.animate([{transform:'scale(.96)',opacity:.15,filter:'blur(3px)'},{transform:'none',opacity:1,filter:'none'}],{duration:380,easing:'cubic-bezier(.3,.7,.3,1)'})
+   face.animate([{transform:'scale(.96)',opacity:.15,filter:'blur(3px)'},{transform:'none',opacity:1,filter:'none'}],{duration:650,easing:'cubic-bezier(.3,.7,.3,1)'})
  }
  glyph.style.transform=value==='B)'?'rotate(180deg)':''
- if(value==='0:')rest=setTimeout(()=>show('(:'),1500)
- else if(value==='(;')rest=setTimeout(()=>show('(:'),900)
- else if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1250:2920)
+ if(value==='0:')rest=setTimeout(()=>show('(:'),2000)
+ else if(value==='(;')rest=setTimeout(()=>show('(:'),1400)
+ else if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1750:3400)
  idle()
 }
 // Rare wink: after a good stretch of nothing, sometimes "(;" then back to "(:".
@@ -138,6 +138,15 @@ function idle(){
  winkTimer=setTimeout(()=>{
    if(glyph.textContent==='(:'&&!start&&!detector.flight&&!document.hidden&&Math.random()<.6)show('(;');else idle()
  },25000+Math.random()*50000)
+}
+function rubber(k){
+ if(!audio||memory.mute)return
+ const t=audio.currentTime,o=audio.createOscillator(),lfo=audio.createOscillator(),lg=audio.createGain(),f=audio.createBiquadFilter(),g=audio.createGain()
+ o.type='sawtooth';o.frequency.setValueAtTime(90+k*170,t);o.frequency.linearRampToValueAtTime(110+k*220,t+.14)
+ lfo.frequency.value=38+k*30;lg.gain.value=25;lfo.connect(lg).connect(o.frequency)
+ f.type='lowpass';f.frequency.value=700+k*900;f.Q.value=6
+ g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.22,t+.02);g.gain.exponentialRampToValueAtTime(.001,t+.16)
+ o.connect(f).connect(g).connect(audio.destination);o.start(t);lfo.start(t);o.stop(t+.17);lfo.stop(t+.17)
 }
 function wireTick(){
  if(!audio||memory.mute)return
@@ -159,8 +168,8 @@ function react(k,data={},demo=false){
    }
    // Landed: an upside-down "B)" first, then the trick's name.
    const c=demo?data.combo:streak
-   show('B)');speak('trick');sting(streak||1);buzz(40,220)
-   clearTimeout(rest);rest=setTimeout(()=>show(data.name,c),850);return
+   speak('trick');sting(streak||1);buzz(40,220)
+   clearTimeout(rest);rest=setTimeout(()=>{show('B)');rest=setTimeout(()=>show(data.name,c),1100)},500);return
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);save()}
@@ -168,7 +177,7 @@ function react(k,data={},demo=false){
  }
  if(['drop','ouch','shake'].includes(k)){
    if(!demo)lastTrick=-Infinity
-   show(k==='shake'?'0:':'D:')
+   clearTimeout(rest);rest=setTimeout(()=>show(k==='shake'?'0:':'D:'),k==='shake'?0:500)
  }
  if(k!=='trick')buzz(k==='drop'?90:50,k==='drop'?255:170)
  if(k==='shake'){stopSound();rattle();return}
@@ -179,6 +188,30 @@ for(const [id,key] of [['sense','sensitivity'],['stance','mirror']]){
  const el=$('#'+id);el.value=memory[id];detector[key]=+el.value
  el.onchange=()=>{memory[id]=detector[key]=+el.value;detector.reset();save()}
 }
+// Browsers disagree on which rotationRate field is which axis. Learn it from
+// slow tilts: d(beta)/dt tracks the x rate, d(gamma)/dt the y rate.
+let map=memory.map||[0,1,2],signs=memory.signs||[1,1,1],corr=[[0,0,0],[0,0,0]],lastO=null,rawV=[0,0,0]
+function remap(v){rawV=v;return map.map((k,i)=>v[k]*signs[i])}
+function learn(){}
+addEventListener('deviceorientation',e=>{
+ if(e.beta==null)return
+ const t=performance.now()
+ if(lastO&&t-lastO.t<80&&Math.abs(e.gamma)<60&&Math.abs(e.beta)<60){
+   const db=(e.beta-lastO.b)*1000/(t-lastO.t),dg=(e.gamma-lastO.g)*1000/(t-lastO.t)
+   if(Math.hypot(db,dg)>15&&Math.hypot(...rawV)<400){
+     for(let i=0;i<3;i++){corr[0][i]+=db*rawV[i];corr[1][i]+=dg*rawV[i]}
+     const m=Math.max(...corr[0].map(Math.abs)),n=Math.max(...corr[1].map(Math.abs))
+     if(m>3e5&&n>3e5){
+       const x=corr[0].map(Math.abs).indexOf(m),rest=[0,1,2].filter(i=>i!==x)
+       const y=Math.abs(corr[1][rest[0]])>=Math.abs(corr[1][rest[1]])?rest[0]:rest[1],z=3-x-y
+       map=[x,y,z];signs=[Math.sign(corr[0][x])||1,Math.sign(corr[1][y])||1,1]
+       if(String(map)!==String(memory.map)){memory.map=map;memory.signs=signs;save()}
+       corr=corr.map(a=>a.map(n=>n*.5))
+     }
+   }
+ }
+ lastO={t,b:e.beta,g:e.gamma}
+})
 let orientationAt=-Infinity,up=0,meterAt=0,activated=false
 const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1)
 window.addEventListener('deviceorientation',e=>{
@@ -194,11 +227,11 @@ function onMotion(e){
  const a=e.accelerationIncludingGravity,r=e.rotationRate
  if(document.hidden||a?.x==null||a.y==null||a.z==null)return
  const t=performance.now(),g=Math.hypot(a.x,a.y,a.z)/9.80665
- const v=axes(r)
+ const v=remap(axes(r));learn(v,t)
  if(t-lastSample>1500)state(r?.alpha==null?'Accel only':'● Motion', 'Keep hold of your phone. Use rehearsal for airborne moves.')
  lastSample=t
  if(pull)return
- if(start){trackG(g,t);if(!detector.flight)return}else trackG(g,t)
+ trackG(g,t)
  if(panel.open){if(t-meterAt<200)return;meterAt=t;$('#meter').textContent=g.toFixed(2)+' g   /   '+Math.round(Math.hypot(...v))+'°/s';return}
  const l=e.acceleration
  detector.sample(t,g,v,l?.x==null?0:Math.hypot(l.x,l.y,l.z)/9.80665,t-orientationAt<70?up:(apple?-1:1)*a.z/9.80665,
@@ -210,7 +243,7 @@ if(native){
    if(document.hidden||pull||panel.open)return
    const g=Math.hypot(x,y,z)
    lastSample=performance.now()
-   if(start){trackG(g,lastSample);if(!detector.flight)return}else trackG(g,lastSample)
+   trackG(g,lastSample)
    detector.sample(t,g,[rx,ry,rz],Math.hypot(x-gx,y-gy,z-gz),-gz,[x,y,z])
  }
  window.billyForce=()=>{if(start&&!pull)hardPress()}
@@ -322,17 +355,10 @@ const wire=$('#wire'),ribbon=[...document.querySelectorAll('#ribbon path')],hole
 const HOLD=1000,W=124,H=38
 // Scale the piece to the screen so it always sits fully inside the corner.
 const size=()=>Math.max(.55,Math.min(1,Math.min(innerWidth,innerHeight)/430))
-const dock=()=>{const k=size();return[innerWidth-W*k/2-8-(innerWidth-document.documentElement.clientWidth),H*k/2+8]}
-// One jagged outline, used for both the piece and the hole it came from.
-const shard=(()=>{
- let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
- const pts=[],jag=(x,y)=>pts.push([x+(rnd()-.5)*7,y+(rnd()-.5)*7])
- for(let x=-W/2;x<W/2;x+=9)jag(x,-H/2)
- for(let y=-H/2;y<H/2;y+=8)jag(W/2,y)
- for(let x=W/2;x>-W/2;x-=9)jag(x,H/2)
- for(let y=H/2;y>-H/2;y-=8)jag(-W/2,y)
- return 'M'+pts.map(p=>p.map(n=>n.toFixed(1)).join(' ')).join('L')+'Z'
-})()
+// The piece sits flush in the screen's top-right corner, touching both edges.
+const dock=()=>{const k=size();return[document.documentElement.clientWidth-W*k/2,H*k/2]}
+// A plain rectangle: the hole it leaves is the same rectangle.
+const shard=`M${-W/2} ${-H/2}H${W/2}V${H/2}H${-W/2}Z`
 hole.setAttribute('d',shard);tagEdge.setAttribute('d',shard)
 const base=()=>Math.min(innerWidth,innerHeight)*.42
 function draw(x,y,ratio,sag=0,fade=0){
@@ -340,11 +366,11 @@ function draw(x,y,ratio,sag=0,fade=0){
  hole.setAttribute('transform',`translate(${rx} ${ry}) scale(${size()})`)
  hole.toggleAttribute('hidden',!out)
  // The cable enters from beyond the top-right edge, passes the hole, then hangs to the piece.
- const sx=innerWidth+60,sy=-60,dx=x-rx,dy=y-ry,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d
+ const sx=document.documentElement.clientWidth,sy=0,dx=x-rx,dy=y-ry,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d
  ribbon.forEach((path,i)=>{
    path.toggleAttribute('hidden',!out)
    const o=(i-1.5)*5.5,mx=(rx+x)/2+nx*sag,my=(ry+y)/2+ny*sag+(1-ratio)*18
-   path.setAttribute('d',`M${sx+o} ${sy+o} L${rx+o*.7} ${ry+o*.7} Q${mx+nx*o} ${my+ny*o} ${x+nx*o} ${y+ny*o}`)
+   path.setAttribute('d',`M${sx-W*size()*.25+o} ${sy} L${rx+o*.7} ${ry+o*.7} Q${mx+nx*o} ${my+ny*o} ${x+nx*o} ${y+ny*o}`)
  })
  const angle=Math.atan2(dy,dx)*180/Math.PI,tilt=(angle>90?angle-180:angle<-90?angle+180:angle)*Math.min(1,ratio*4)
  tag.setAttribute('transform',`translate(${x} ${y}) rotate(${tilt}) scale(${size()})`)
@@ -366,9 +392,9 @@ function stretch(e){
  if(d>cap){x=rx+(x-rx)*cap/d;y=ry+(y-ry)*cap/d}
  const ratio=Math.min(1,Math.min(d,cap)/full)
  const step=Math.floor(ratio*12)
- if(step>pull.step)wireTick()
+ if(step>pull.step)rubber(ratio)
  pull.step=step;pull.ratio=ratio;pull.at=[x,y];pull.last=e
- if(ratio>.12&&!pull.sad){pull.sad=true;ouww();clearTimeout(rest);glyph.classList.remove('trick');glyph.textContent='):'}
+ if(ratio>.12&&!pull.sad){pull.sad=true;clearTimeout(rest);glyph.classList.remove('trick');glyph.textContent='):'}
  draw(x,y,ratio,0,pull.fade)
 }
 function pullTick(){
