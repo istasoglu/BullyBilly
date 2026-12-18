@@ -39,13 +39,23 @@ function tapTick(){if(iosTap&&memory.haptics!==false)try{iosTap.click()}catch{}}
 addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{capture:true})
 
 // ---- Billy: a box with a screen, on two legs ----
-const FACES={'(:':-90,'(;':-90,'O:':-90,'0:':-90,'D:':-90,'B)':90,'X(':90}
-const SIDES='<div class="side front"><div class=screen><span class=face>(:</span></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
+// Billy's faces, drawn in lime on the screen (viewBox 100 x 80).
+const EYES='<circle class=dot cx=32 cy=30 r=6.5 /><circle class=dot cx=68 cy=30 r=6.5 />',SMILE='<path d="M28 50Q50 70 72 50"/>'
+const FACES={
+ '(:':EYES+SMILE,
+ '(;':'<circle class=dot cx=32 cy=30 r=6.5 /><path d="M60 32Q68 24 76 32"/>'+SMILE,
+ 'O:':EYES+'<circle cx=50 cy=57 r=9 />',
+ '0:':'<circle class=dot cx=32 cy=26 r=5 /><circle class=dot cx=68 cy=26 r=5 /><ellipse cx=50 cy=56 rx=7 ry=11 />',
+ 'D:':'<circle class=dot cx=33 cy=25 r=4.5 /><circle class=dot cx=67 cy=25 r=4.5 /><path class=solid d="M32 46L68 46Q68 72 50 72Q32 72 32 46Z"/>',
+ 'B)':'<rect class=solid x=17 y=21 width=29 height=15 rx=4 /><rect class=solid x=54 y=21 width=29 height=15 rx=4 /><path d="M46 26L54 26"/><path d="M28 50Q50 72 72 50"/>',
+ 'X(':'<path d="M25 23L39 37M39 23L25 37M61 23L75 37M75 23L61 37"/><path d="M30 64Q50 48 70 64"/>'}
+const SIDES='<div class="side front"><div class=screen><svg class=face viewBox="0 0 100 80"></svg></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
 function build(deck){
  deck.innerHTML=SIDES
  const stage=deck.parentElement,NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg')
  svg.setAttribute('class','legs')
- const feet=[-1,1].map(side=>{const p=document.createElementNS(NS,'path'),f=document.createElementNS(NS,'ellipse');svg.append(p,f);return {side,p,f,x:null,y:null,step:null}})
+ const mk=c=>{const e=document.createElementNS(NS,'path');e.setAttribute('class',c);svg.append(e);return e}
+ const feet=[-1,1].map(side=>({side,thigh:mk('bone'),shin:mk('bone'),knee:mk('joint'),foot:mk('foot'),x:null,y:null,step:null}))
  let sh=stage.querySelector('.shadow');if(!sh){sh=document.createElement('div');sh.className='shadow';stage.prepend(sh)}
  stage.prepend(svg)
  return {deck,stage,svg,feet,sh,last:0}
@@ -62,16 +72,17 @@ function rot([w,x,y,z]){
 // The legs: two bones each, solved every frame (inverse kinematics). Feet stay
 // planted on the floor while Billy is held and step when he leans too far; in
 // the air they tuck up on the way up and dangle on the way down.
-function pose(B,q,lift,phase,vz,t){
+function pose(B,q,lift,phase,vz,t,ex=0,ey=0,roll=0){
  const {deck:el,stage,feet,sh}=B,W=el.offsetWidth,H=el.offsetHeight
  if(!W)return
  const dt=Math.min(.05,B.last?(t-B.last)/1000:1/60);B.last=t
  const cx=el.offsetLeft+W/2,cy0=el.offsetTop+H/2,cy=cy0-lift,R=rot(q),P=1100,ox=stage.clientWidth/2,oy=stage.clientHeight/2
- const at=(x,y,z)=>{const X=R[0][0]*x+R[1][0]*y+R[2][0]*z,Y=R[0][1]*x+R[1][1]*y+R[2][1]*z,Z=R[0][2]*x+R[1][2]*y+R[2][2]*z,k=P/(P-Z);return [ox+(cx+X-ox)*k,oy+(cy+Y-oy)*k]}
- const L=W*.62,ground=cy0+H/2+L*.9,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+ const rc=Math.cos(roll),rs=Math.sin(roll)
+ const at=(x,y,z)=>{let X=R[0][0]*x+R[1][0]*y+R[2][0]*z,Y=R[0][1]*x+R[1][1]*y+R[2][1]*z;const Z=R[0][2]*x+R[1][2]*y+R[2][2]*z,k=P/(P-Z);[X,Y]=[X*rc-Y*rs,X*rs+Y*rc];return [ox+(cx+ex+X-ox)*k,oy+(cy+ey+Y-oy)*k]}
+ const L=W*.85,ground=cy0+H/2+L*.7,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
  const onFloor=phase==='hold'||phase==='hit'
  for(const f of feet){
-   const hip=at(f.side*W*.26,H*.48,0),home=[cx+f.side*W*.3,ground]
+   const hip=at(f.side*W*.36,H*.42,0),home=[cx+ex+f.side*W*.52,ground]
    if(f.x===null){f.x=home[0];f.y=home[1]}
    const spring=(tx,ty,tau)=>{const k=1-Math.exp(-dt/tau);f.x+=(tx-f.x)*k;f.y+=(ty-f.y)*k}
    if(onFloor&&dist(hip,home)<L*.99){
@@ -82,10 +93,15 @@ function pose(B,q,lift,phase,vz,t){
      }else if(f.y<ground-1)spring(home[0],ground,.035)
      else if((Math.abs(f.x-home[0])>W*.15||dist(hip,[f.x,f.y])>L*.99)&&!feet.some(o=>o.step)){f.step={t0:t,x:f.x}}
      if(!f.step&&f.y>=ground-1)f.y=ground
+   }else if(phase==='rag'){
+     // Knocked over: the legs just hang and flop, and stop at the floor.
+     f.step=null
+     spring(hip[0]+f.side*W*.18,hip[1]+L*.9,.12)
+     f.y=Math.min(f.y,ground)
    }else{
      f.step=null
-     const tuck=phase==='air'&&vz>0?.6:.9
-     spring(hip[0]+f.side*W*.08,hip[1]+L*tuck,.05)
+     const tuck=phase==='air'&&vz>0?.55:.85
+     spring(hip[0]+f.side*W*.16,hip[1]+L*tuck,.05)
    }
    // Legs never stretch: a foot out of reach is pulled along.
    let d=dist(hip,[f.x,f.y])
@@ -94,23 +110,33 @@ function pose(B,q,lift,phase,vz,t){
    const mx=(hip[0]+f.x)/2,my=(hip[1]+f.y)/2,h=Math.sqrt(Math.max(0,(L/2)**2-(d/2)**2))
    let nx=-(f.y-hip[1])/(d||1),ny=(f.x-hip[0])/(d||1);if(nx*f.side<0){nx=-nx;ny=-ny}
    const kx=mx+nx*h,ky=my+ny*h
-   f.p.setAttribute('d',`M${hip[0].toFixed(1)} ${hip[1].toFixed(1)}L${kx.toFixed(1)} ${ky.toFixed(1)}L${f.x.toFixed(1)} ${f.y.toFixed(1)}`)
-   f.p.setAttribute('stroke-width',(W*.075).toFixed(1))
-   f.f.setAttribute('cx',(f.x+f.side*W*.035).toFixed(1));f.f.setAttribute('cy',(f.y+W*.012).toFixed(1))
-   f.f.setAttribute('rx',(W*.1).toFixed(1));f.f.setAttribute('ry',(W*.048).toFixed(1));f.f.setAttribute('stroke-width',(W*.03).toFixed(1))
+   const T=W*.17,S=W*.15
+   f.thigh.setAttribute('d',bone(hip,[kx,ky],T,T*.92));f.shin.setAttribute('d',bone([kx,ky],[f.x,f.y-W*.05],S,S*.9))
+   f.knee.setAttribute('d',block(kx,ky,T*.62,Math.atan2(ky-hip[1],kx-hip[0])))
+   const fl=W*.3,fh=W*.11,x0=f.x-f.side*fl*.35,x1=f.x+f.side*fl*.65
+   f.foot.setAttribute('d',`M${x0.toFixed(1)} ${f.y.toFixed(1)}L${x1.toFixed(1)} ${f.y.toFixed(1)}L${(x1-f.side*fl*.08).toFixed(1)} ${(f.y-fh).toFixed(1)}L${x0.toFixed(1)} ${(f.y-fh).toFixed(1)}Z`)
  }
- const sw=W*1.05,s=Math.max(.35,1-lift/(W*1.4))
- sh.style.width=sw+'px';sh.style.height=W*.24+'px'
- sh.style.transform=`translate(${cx-sw/2}px,${ground-W*.1}px) scale(${s})`;sh.style.opacity=s
+ const sw=W*1.6,s=Math.max(.35,1-Math.max(lift,-ey)/(W*1.4))
+ sh.style.width=sw+'px';sh.style.height=W*.3+'px'
+ sh.style.transform=`translate(${cx+ex-sw/2}px,${ground-W*.15}px) scale(${s})`;sh.style.opacity=s
+}
+// A bone as a slightly tapered block from a to b, and a square joint block.
+function bone(a,b,w0,w1){
+ const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d,p=[[a,w0],[b,w1],[b,-w1],[a,-w0]].map(([q,w])=>(q[0]+nx*w/2).toFixed(1)+' '+(q[1]+ny*w/2).toFixed(1))
+ return 'M'+p.join('L')+'Z'
+}
+function block(x,y,r,a){
+ const p=[0,1,2,3].map(i=>{const t=a+Math.PI/4+i*Math.PI/2;return (x+Math.cos(t)*r*1.15).toFixed(1)+' '+(y+Math.sin(t)*r*1.15).toFixed(1)})
+ return 'M'+p.join('L')+'Z'
 }
 const deck=$('#deck'),faceEl=deck.querySelector('.face')
 let faceTimer
 function face(text,ms=0){
  clearTimeout(faceTimer)
- faceEl.textContent=text;faceEl.style.transform=`rotate(${FACES[text]??-90}deg)`
+ faceEl.innerHTML=FACES[text]||FACES['(:']
  if(ms)faceTimer=setTimeout(()=>face('(:'),ms)
 }
-face('(:');$('#menuDeck .face').style.transform='rotate(-90deg)'
+face('(:');$('#menuDeck .face').innerHTML=FACES['(:']
 // Quaternion (device frame) -> CSS matrix. CSS has y pointing down, so flip y.
 function matrix([w,x,y,z]){
  const r00=1-2*(y*y+z*z),r01=2*(x*y-w*z),r02=2*(x*z+w*y)
@@ -123,8 +149,41 @@ function matrix([w,x,y,z]){
 let now={phase:'hold',q:[1,0,0,0],spin:0,g:1},playing=false,score=0
 const engine=new Engine({on:event,live:s=>{now=s;sound.live(s)},mirror:memory.stance===-1?-1:1})
 const live=$('#live'),hint=$('#hint')
+// Hit too hard: Billy is knocked flying, tumbles, bounces on the floor with
+// floppy legs, then picks himself back up.
+let rag=null
+function ragdoll(g){
+ if(reduce.matches)return
+ const W=deck.offsetWidth||200,k=Math.min(1.6,Math.max(.7,(g||8)/9)),dir=Math.random()<.5?-1:1
+ rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*(1.6+Math.random())*k,vy:-W*(4+Math.random()*2)*k,a:0,va:dir*(9+Math.random()*7)*k,bumps:0}
+}
+function ragStep(t){
+ const r=rag,W=deck.offsetWidth||200,H=deck.offsetHeight||W,dt=Math.min(.04,(t-r.last)/1000),age=(t-r.t0)/1000;r.last=t
+ if(age<1.4){
+   r.vy+=W*14*dt;r.x+=r.vx*dt;r.y+=r.vy*dt;r.a+=r.va*dt
+   const ext=Math.abs(W/2*Math.sin(r.a))+Math.abs(H/2*Math.cos(r.a)),floor=H/2-ext
+   if(r.y>floor){r.y=floor;if(r.vy>W*.6){r.vy*=-.42;r.vx*=.7;r.va=r.va*.55+r.vx/W*2;if(r.bumps++<4)sound.bonk(Math.min(1,r.vy/(-W*3)))}else{r.vy=0;r.vx*=.9;r.va*=.85}}
+   const wall=(gameBilly.stage.clientWidth||W*2)/2-W*.7
+   if(Math.abs(r.x)>wall){r.x=Math.sign(r.x)*wall;r.vx*=-.5}
+   r.rx=r.x;r.ry=r.y;r.ra=r.a
+ }else{
+   if(r.home==null){r.home=1;r.ra=Math.atan2(Math.sin(r.a),Math.cos(r.a))}
+   const e=Math.min(1,(age-1.4)/.4),k=1-e*e*(3-2*e)
+   r.x=r.rx*k;r.y=Math.min(r.ry,0)*k-Math.sin(Math.PI*e)*W*.25;r.a=r.ra*k
+   if(e>=1){rag=null;return null}
+ }
+ return r
+}
 function render(){
  const s=now
+ if(rag){
+   const t=performance.now(),r=ragStep(t)
+   if(r){
+     deck.style.transform=`translate(${r.x}px,${r.y}px) rotate(${r.a}rad)`
+     pose(gameBilly,[1,0,0,0],0,'rag',0,t,r.x,r.y,r.a)
+     return
+   }
+ }
  // Up in the air, Billy rises a little with the throw and his shadow shrinks.
  const lift=s.phase==='air'?Math.min(90,Math.max(0,(s.h??0)*140)+18):0
  deck.style.transform=reduce.matches?'':`translateY(${-lift}px) ${matrix(s.q)}`
@@ -178,7 +237,8 @@ function event(kind,d){
  if(kind==='fail'){
    if(rec)rec.moves++
    const banked=game.fail()
-   sound.fail();buzz([70,60,120],255);face('X(',1600)
+   sound.fail();buzz([70,60,120],255);face('X(',1900)
+   if(d.why==='hard'||d.why==='bounce')ragdoll(d.peak)
    stamp('Fail','fail');shakeScreen()
    if(banked)toast(['BANKED '+banked.score+' · '+banked.n+' TRICKS'])
    hint.classList.add('warn')
@@ -190,7 +250,7 @@ function event(kind,d){
 
 // ---- juice ----
 const fx=$('#fx'),fc=fx.getContext('2d');let parts=[]
-function tint(){const c=COLORS[memory.color||0]?.[1]||'#60ff8a';return c==='rainbow'?`hsl(${performance.now()/8%360} 100% 65%)`:c}
+function tint(){const c=COLORS[memory.color||0]?.[1]||'#a6e22e';return c==='rainbow'?`hsl(${performance.now()/8%360} 100% 65%)`:c}
 function burst(n){
  if(reduce.matches)return
  const w=innerWidth,h=innerHeight
@@ -248,7 +308,7 @@ function hud(){
  const l=game.lvl
  $('#lv').textContent='LV '+l.level;$('#xp').style.transform=`scaleX(${l.into/l.next})`
  $('#score').textContent=score
- const c=COLORS[memory.color||0]?.[1];document.documentElement.style.setProperty('--g',c==='rainbow'?'#60ff8a':c)
+ const c=COLORS[memory.color||0]?.[1];document.documentElement.style.setProperty('--g',c==='rainbow'?'#a6e22e':c)
  document.documentElement.classList.toggle('rainbow',c==='rainbow')
 }
 function frame(){

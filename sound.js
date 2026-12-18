@@ -198,6 +198,12 @@ export function makeSound({muted=()=>false}={}){
      s.start(t,Math.random()*.05);s.stop(t+len+.02);lfo.start(t);lfo.stop(t+len+.02)
      thud(t,110,70,.12,.25)
    },
+   // Billy's box knocking on the floor while he tumbles.
+   bonk(k=1){
+     if(!ok())return
+     const t=A.currentTime+.005
+     thud(t,150+Math.random()*40,55,.09,.35*k,'triangle');noise(t,.05,{freq:900,q:.8,gain:.25*k,type:'lowpass',decay:1})
+   },
    tick(){
      if(!ok())return
      const t=A.currentTime,o=A.createOscillator(),g=A.createGain()
