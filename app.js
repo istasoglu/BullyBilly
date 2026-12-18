@@ -70,14 +70,14 @@ function hit(k){
 const effects={}
 function prepare(){
  if(!audio||effects.catch)return
- for(const [name,duration,level] of [['catch',.18,.54],['drop',.38,.68],['tick',.027,.16]]){
+ for(const [name,duration,level] of [['catch',.18,.19],['drop',.38,.24],['tick',.027,.07]]){
    const rate=audio.sampleRate,b=audio.createBuffer(1,Math.floor(rate*duration),rate),x=b.getChannelData(0)
    let noise=0,phase=0
    for(let i=0;i<x.length;i++){
      const t=i/rate,u=t/duration
      phase+=6.283*(name==='tick'?970:69+148*Math.exp(-52*t))/rate
-     noise+=.45*(Math.random()*2-1-noise)
-     x[i]=level*(Math.sin(phase)*Math.exp(-6*u)+noise*(1.9*Math.exp(-18*u)+(name==='drop'?.8*Math.exp(-6*u):0)))*Math.min(1,t*1200)
+     noise+=.24*(Math.random()*2-1-noise)
+     x[i]=level*(Math.sin(phase)*Math.exp(-6*u)+noise*(1.1*Math.exp(-18*u)+(name==='drop'?.8*Math.exp(-6*u):0)))*Math.min(1,t*500)
    }
    effects[name]=b
  }

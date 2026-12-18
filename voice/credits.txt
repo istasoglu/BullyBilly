@@ -1,17 +1,9 @@
-Pip voice recordings
+Billy uses speech from En-au-hello.ogg by Commander Keane.
+https://commons.wikimedia.org/wiki/File:En-au-hello.ogg
 
-Original US English voice by Dvortygirl on Wikimedia Commons.
-Public domain sources
-https://commons.wikimedia.org/wiki/File:En-us-hello.ogg
-https://commons.wikimedia.org/wiki/File:En-us-hey.ogg
+The original and these adaptations are available under the Creative Commons
+Attribution-ShareAlike 4.0 International license.
+https://creativecommons.org/licenses/by-sa/4.0/
 
-Creative Commons Attribution-ShareAlike 3.0 Unported sources
-https://commons.wikimedia.org/wiki/File:En-us-wow.ogg
-https://commons.wikimedia.org/wiki/File:En-us-no.ogg
-https://commons.wikimedia.org/wiki/File:En-us-yes.ogg
-
-The edited recordings and preview use pitch and speed changes, cuts,
-repetition, filtering, modulation, delay and saturation. These adaptations
-are shared under Creative Commons Attribution-ShareAlike 3.0 Unported.
-https://creativecommons.org/licenses/by-sa/3.0/
-No endorsement by the speaker is implied.
+Changes include syllable cuts, reversal, pitch shifts, repetition, filtering,
+modulation, delay and gain adjustment. No endorsement is implied.
