@@ -1,9 +1,14 @@
-Billy uses speech from En-au-hello.ogg by Commander Keane.
-https://commons.wikimedia.org/wiki/File:En-au-hello.ogg
+Billy robot audio
+Source: Dani2 gameplay recording https://youtu.be/vxYkV7jYj_E
+Edited from supplied audio cuts. No affiliation or endorsement implied.
+Edits include spectral noise reduction, impact removal, fades and level matching.
 
-The original and these adaptations are available under the Creative Commons
-Attribution-ShareAlike 4.0 International license.
-https://creativecommons.org/licenses/by-sa/4.0/
-
-Changes include syllable cuts, reversal, pitch shifts, repetition, filtering,
-modulation, delay and gain adjustment. No endorsement is implied.
+Reactions and original cut numbers
+Hello 01, 02
+Tap 15, 12
+Pet 16
+Shake 13
+Bump 03
+Air 08
+Drop 10
+Trick 06

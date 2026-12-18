@@ -7,7 +7,7 @@ function save(){try{localStorage.pip3=JSON.stringify(memory)}catch{}}
 if(!memory.billy){memory.billy=true;memory.stance=1;memory.sense=1;memory.best=0;save()}
 let audio,bus
 function unlock(){
- try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume();prepare()}catch{}
+ try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}
 }
 const voices=new Map()
 const reactions=['hello','poke','pet','shake','ouch','fly','drop','trick']
@@ -62,25 +62,15 @@ function show(value,combo=0){
  }
  if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1250:920)
 }
-function hit(k){
- if(!audio||memory.mute||!effects[k])return
- const src=audio.createBufferSource()
- src.buffer=effects[k];src.connect(audio.destination);src.start()
-}
-const effects={}
-function prepare(){
- if(!audio||effects.catch)return
- for(const [name,duration,level] of [['catch',.18,.19],['drop',.38,.24],['tick',.027,.07]]){
-   const rate=audio.sampleRate,b=audio.createBuffer(1,Math.floor(rate*duration),rate),x=b.getChannelData(0)
-   let noise=0,phase=0
-   for(let i=0;i<x.length;i++){
-     const t=i/rate,u=t/duration
-     phase+=6.283*(name==='tick'?970:69+148*Math.exp(-52*t))/rate
-     noise+=.24*(Math.random()*2-1-noise)
-     x[i]=level*(Math.sin(phase)*Math.exp(-6*u)+noise*(1.1*Math.exp(-18*u)+(name==='drop'?.8*Math.exp(-6*u):0)))*Math.min(1,t*500)
-   }
-   effects[name]=b
- }
+function wireTick(){
+ if(!audio||memory.mute)return
+ const now=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain()
+ osc.frequency.value=880
+ gain.gain.setValueAtTime(0,now)
+ gain.gain.linearRampToValueAtTime(.034,now+.003)
+ gain.gain.exponentialRampToValueAtTime(.0001,now+.026)
+ osc.connect(gain).connect(audio.destination)
+ osc.start(now);osc.stop(now+.028)
 }
 function react(k,data={},demo=false){
  const now=performance.now()
@@ -90,15 +80,15 @@ function react(k,data={},demo=false){
      memory.total++;memory.combo=Math.max(memory.combo||0,streak)
      memory.book[data.name]=(memory.book[data.name]||0)+1;save()
    }
-   show(data.name,demo?data.combo:streak);hit('catch');speak('trick');return
+   show(data.name,demo?data.combo:streak);speak('trick');return
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);save()}
-   hit('catch');speak('fly');return
+   speak('fly');return
  }
  if(['drop','ouch','shake'].includes(k)){
    if(!demo)lastTrick=-Infinity
-   show('D:');if(k!=='shake')hit('drop')
+   show('D:')
  }
  speak(k)
 }
@@ -190,7 +180,7 @@ function stretch(e){
  if(step>pull.step&&performance.now()-pull.tick>26){
    pull.tick=performance.now()
    navigator.vibrate?.(15)
-   hit('tick')
+   wireTick()
  }
  pull.step=step
  pull.end=[e.clientX,e.clientY,ratio]
