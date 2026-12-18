@@ -8,32 +8,32 @@ let audio,bus
 function unlock(){
  try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}
 }
-const notes={
- hello:[230,480,350,930],pet:[450,640,520,790,1100],ouch:[310,97,72],drop:[590,278,155,83],
- shake:[198,530,121,610,182,740,109],fly:[240,1160],trick:[340,510,690,1030,1380],sleep:[175,129,91],poke:[680,250,810]
+const voices=new Map()
+const reactions=['hello','poke','pet','shake','ouch','fly','drop','trick']
+function clip(name){
+ if(!voices.has(name)){
+   voices.set(name,fetch('./voice/'+name+'.wav').then(r=>{
+     if(!r.ok)throw Error('Missing audio')
+     return r.arrayBuffer()
+   }).then(bytes=>audio.decodeAudioData(bytes)).catch(()=>{
+     voices.delete(name)
+     return null
+   }))
+ }
+ return voices.get(name)
 }
-function speak(k){
+let sequence=0
+async function speak(k){
  if(memory.mute||!audio)return
- const t=audio.currentTime
- if(bus)bus.gain.setTargetAtTime(0,t,.008)
- bus=audio.createGain();bus.connect(audio.destination)
- let time=t, pitch=.84+Math.random()*.32
- const line=notes[k]
- line.forEach((hz,i)=>{
-   const d=(i===line.length-1?(k==='drop'?.54:.19):k==='shake'?.065:.105)
-   const osc=audio.createOscillator(), gain=audio.createGain(),filter=audio.createBiquadFilter()
-   osc.type=hz>900?'sine':'sawtooth'
-   filter.type='lowpass';filter.frequency.value=hz*2.7;filter.Q.value=2
-   osc.frequency.setValueAtTime(hz*pitch,time)
-   osc.frequency.exponentialRampToValueAtTime((line[i+1]||hz*(k==='trick'?1.3:.66))*pitch,time+d)
-   const mod=audio.createOscillator(),depth=audio.createGain()
-   mod.frequency.value=15;depth.gain.value=hz*.074;mod.connect(depth).connect(osc.frequency)
-   gain.gain.setValueAtTime(0,time);gain.gain.linearRampToValueAtTime(.087,time+.009)
-   gain.gain.exponentialRampToValueAtTime(.0001,time+d)
-   osc.connect(filter).connect(gain).connect(bus)
-   for(const o of [osc,mod]){o.start(time);o.stop(time+d+.01)}
-   time+=d+(i%2?.052:.008)
- })
+ const id=++sequence
+ const buffer=await clip(k)
+ if(!buffer||id!==sequence||memory.mute||document.hidden)return
+ if(bus)bus.gain.setTargetAtTime(0,audio.currentTime,.009)
+ bus=audio.createGain();bus.gain.value=.78;bus.connect(audio.destination)
+ const source=audio.createBufferSource()
+ source.buffer=buffer
+ source.connect(bus)
+ source.start()
 }
 const lines={
  hello:['Oh good. Hands.','I live here now.','You came back!'],
@@ -102,14 +102,15 @@ function onMotion(e){
  const v=[r?.beta||0,r?.gamma||0,r?.alpha||0]
  if(t-lastSample>1500)state(r?.alpha==null?'Accel only':'● Motion', 'Keep hold of your phone. Use rehearsal for airborne moves.')
  lastSample=t
+ if(pull)return
  if(panel.open){$('#meter').textContent=g.toFixed(2)+' g   /   '+Math.round(Math.hypot(...v))+'°/s';return}
  const l=e.acceleration
  detector.sample(t,g,v,l?.x==null?0:Math.hypot(l.x,l.y,l.z)/9.80665)
 }
 async function wake(){
  unlock()
- const first=!awake;awake=true;$('#start').hidden=true;$('footer').hidden=false
- if(first)react('hello')
+ const first=!awake;awake=true;
+ if(first){react('hello');reactions.forEach(clip)}
  try{
    if(!window.DeviceMotionEvent)throw Error()
    if(typeof DeviceMotionEvent.requestPermission==='function'&&await DeviceMotionEvent.requestPermission()!=='granted')throw Error()
@@ -122,8 +123,9 @@ setInterval(()=>{
  state('Touch only','No sensor data. Check motion permission and try again.');$('#meter').textContent='No readings';check=0
  }else if(performance.now()-lastSample<=2500)check=0
 },1000)
-$('#start').onclick=wake;$('#enable').onclick=()=>{panel.close();wake()}
+$('#enable').onclick=()=>{panel.close();wake()}
 function menu(){
+ unlock()
  detector.reset()
  $('#stats').textContent=memory.total+' tricks · '+(memory.best/1000).toFixed(2)+' s best air'
  for(const [name,count] of Object.entries(memory.book)){
@@ -131,7 +133,7 @@ function menu(){
  }
  panel.showModal()
 }
-$('#menu').onclick=$('#status').onclick=menu
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.open){e.preventDefault();menu()}})
 $('#close').onclick=()=>panel.close()
 function volume(){
  $('#waves').setAttribute('d',memory.mute?'M16 9l6 6m0-6-6 6':'M15 8q4 4 0 8M18 5q7 7 0 14')
@@ -139,16 +141,66 @@ function volume(){
 }
 volume()
 $('#sound').onclick=()=>{unlock();memory.mute=!memory.mute;volume();save();if(memory.mute)bus?.disconnect();else speak('poke')}
-let start
-face.onpointerdown=e=>{start=[e.clientX,e.clientY];face.setPointerCapture(e.pointerId)}
+let start,pull,frame
+const wire=$('#wire'),cord=$('#cord'),tip=$('#tip')
+function draw(x,y,bend,progress){
+ const w=innerWidth
+ wire.removeAttribute('hidden')
+ cord.setAttribute('d',`M${w} 0 Q${(w+x)/2+bend} ${y/2+bend} ${x} ${y}`)
+ cord.setAttribute('stroke-width',10-6*progress)
+ tip.setAttribute('cx',x);tip.setAttribute('cy',y)
+ tip.style.fill=progress>=1?'#60ff8a':'#001d09'
+ glyph.style.translate=`${(x-w)*.09}px ${y*.07}px`
+ glyph.style.scale=`${1-progress*.13} ${1+progress*.08}`
+}
+function stretch(e){
+ const dx=Math.max(0,pull.x-e.clientX),dy=Math.max(0,e.clientY-pull.y)
+ const threshold=Math.min(innerWidth*.67,innerHeight*.54,350)
+ const ratio=Math.min(1,Math.hypot(dx,dy)/threshold,dx/(threshold*.36),dy/(threshold*.36))
+ pull.end=[e.clientX,e.clientY,ratio]
+ draw(e.clientX,e.clientY,Math.min(46,Math.hypot(dx,dy)*.26)*(1-ratio),ratio)
+}
+function release(cancelled){
+ const [x,y,p]=pull.end
+ pull=null
+ const then=performance.now()
+ if(!cancelled&&p>=1)menu()
+ function bounce(now){
+   const t=Math.max(0,(now-then)/440)
+   if(t>=1||matchMedia('(prefers-reduced-motion: reduce)').matches){
+     wire.setAttribute('hidden','');glyph.style.translate='';glyph.style.scale='';return
+   }
+   const f=Math.exp(-5*t)*Math.cos(10*t)
+   draw(innerWidth+(x-innerWidth)*f,y*f,65*Math.sin(16*t)*Math.exp(-5*t),Math.max(0,p*f))
+   frame=requestAnimationFrame(bounce)
+ }
+ frame=requestAnimationFrame(bounce)
+}
+face.onpointerdown=e=>{
+ if(!e.isPrimary)return
+ start=[e.clientX,e.clientY];face.setPointerCapture(e.pointerId)
+ if(e.clientX>innerWidth-100&&e.clientY<135){
+   cancelAnimationFrame(frame);detector.reset()
+   pull={x:e.clientX,y:e.clientY};stretch(e)
+ }
+}
+face.onpointermove=e=>{if(e.isPrimary&&pull)stretch(e)}
+face.onpointercancel=face.onlostpointercapture=e=>{
+ if(!e.isPrimary)return
+ start=null;if(pull)release(true)
+}
 face.onpointerup=e=>{
+ if(!e.isPrimary||!start)return
+ const distance=Math.hypot(e.clientX-start[0],e.clientY-start[1])
+ start=null
+ if(pull){stretch(e);release(false);return}
  if(!awake)return wake()
- unlock();react(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>25?'pet':'poke')
+ unlock();react(distance>25?'pet':'poke')
 }
 face.onclick=e=>{if(!e.detail)awake?react('pet'):wake()}
 for(const [label,k,name,air] of [['Shake','shake'],['Bump','ouch'],['Drop','drop','',320],['Airtime','trick','Ollie',410],['Kickflip','trick','Kickflip'],['Tre flip','trick','Tre Flip',360]]){
  const b=document.createElement('button');b.textContent=label
- b.onclick=()=>{panel.close();unlock();if(!awake){awake=true;$('#start').hidden=true;$('footer').hidden=false}react(k,{name,air},true)}
+ b.onclick=()=>{panel.close();unlock();react(k,{name,air},true)}
  $('#demos').append(b)
 }
 document.addEventListener('visibilitychange',()=>{detector.reset();if(!document.hidden&&awake)audio?.resume()})
