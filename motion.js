@@ -9,17 +9,20 @@ export function trick([x,y,z],mirror=1){
  if(Math.abs(x)>Math.abs(y))[x,y]=[y,x]
  const n=Math.round(Math.abs(y)/360), s=Math.round(Math.abs(z)/180), h=y*mirror>0
  const f=h?'Heelflip':'Kickflip', front=z*mirror>0
- const multi=k=>['','','Double ','Triple ','Quad ','Quint ','Sextuple '][k]??k+'× '
+ const multi=k=>['','','Double ','Triple ','Quad ','5X ','6X '][k]??k+'X '
  if(Math.abs(x)>305 && Math.abs(x)>1.65*Math.hypot(y,z) && Math.abs(y)<175 && Math.abs(z)<140)return multi(Math.round(Math.abs(x)/360))+(x>0?'Impossible':'Front Flip')
+ const deg=k=>k*180+' '
  if(n && Math.abs(y)>285){
    if(s && Math.abs(z)>135){
-     if(n===1 && s===1)return h?(front?'Varial Heelflip':'Inward Heelflip'):(front?'Hardflip':'Varial Kickflip')
-     if(n===1 && s===2)return h?(front?'Laser Flip':'360 Inward Heel'):(front?'360 Hardflip':'Tre Flip')
-     return (front?'FS ':'BS ')+s*180+' '+multi(n)+f
+     // Flip + board spin, named like a trick index: Hardflip, Varial, Inward, 360 Flip, Laser Flip...
+     const base=h?(front?'Varial Heelflip':'Inward Heelflip'):(front?'Hardflip':'Varial Kickflip')
+     const big=h?(front?'Laser Flip':'Inward Heelflip'):(front?'Hardflip':'Flip')
+     const name=s===1?base:s===2&&big==='Laser Flip'?'Laser Flip':deg(s)+big
+     return multi(n)+name
    }
    return multi(n)+f
  }
- if(s && Math.abs(z)>145)return (s===1?'':s*180+' ')+'Shuvit'
+ if(s && Math.abs(z)>145)return (z<0?'FS ':'')+(s===1?'':deg(s))+'Shuvit'
  return ''
 }
 // An IMU away from the spin axis can still measure centripetal acceleration.
