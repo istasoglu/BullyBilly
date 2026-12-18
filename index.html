@@ -2,7 +2,7 @@
 <html lang=en><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name=theme-color content="#000000"><meta name=apple-mobile-web-app-capable content=yes>
-<title>Pip</title><link rel=manifest href=manifest.webmanifest><link rel=apple-touch-icon href=icon.png><link rel=icon href=icon.png>
+<meta name=apple-mobile-web-app-title content=Billy><link rel=preload as=font href=Anton-Regular.ttf crossorigin><title>Billy</title><link rel=manifest href=manifest.webmanifest><link rel=apple-touch-icon href=icon.png><link rel=icon href=icon.png>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 :root{color-scheme:dark;--g:#60ff8a;--dim:#92a39a;font:15px ui-monospace,Menlo,monospace;background:#000;color:var(--g)}
@@ -14,11 +14,12 @@ button:active{transform:scale(.94)}
 #sound{border:1px solid #25302a;border-radius:50%;width:46px;height:46px;display:grid;place-items:center}
 #face{position:absolute;inset:0;height:100%;display:grid;place-items:center;padding:0;-webkit-touch-callout:none;width:100%;touch-action:none}
 #glyph{display:inline-block;font:bold min(78vw,65vh,560px)/1 monospace;letter-spacing:-.13em;padding-right:.13em;text-shadow:0 0 28px #41ff7938;animation:breathe 4s infinite ease-in-out;white-space:nowrap}
-#glyph.wide{font-size:min(49vw,52vh,390px)}
-@keyframes breathe{50%{transform:translateY(-5%) rotate(2deg)}}
-#title{font:bold clamp(18px,5vw,26px) system-ui;letter-spacing:-.6px}
-#caption,small,p{color:var(--dim);line-height:1.55}
-#caption{margin:8px 18px;font-size:14px}
+@font-face{font-family:Anton;src:url('Anton-Regular.ttf') format('truetype');font-display:swap}
+#glyph.trick{display:grid;place-items:center;gap:1.6vh;font:400 1rem/1.06 Anton,Impact,sans-serif;letter-spacing:-.02em;padding:0;transform:skew(-9deg) rotate(-5deg);animation:none;text-shadow:0 .038em #136534,0 0 25px #60ff8a30}
+.trick b{font:400 min(19vw,14vh)/1 Anton,sans-serif;color:white}
+
+@keyframes breathe{50%{transform:translateY(-1.5%)}}
+small,p{color:var(--dim);line-height:1.55}
 [hidden]{display:none!important}
 dialog{background:#0b100e;color:#eef8f0;border:1px solid #26352b;width:min(94%,480px);max-height:86dvh;border-radius:26px;padding:22px;overscroll-behavior:contain}
 dialog::backdrop{background:#000b;backdrop-filter:blur(8px)}
@@ -32,28 +33,24 @@ dialog button,select{background:#1b2821;color:var(--g);margin:3px 0;font-size:14
 #wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
 #cord{stroke:#60ff8a;stroke-linecap:round;fill:none;filter:drop-shadow(0 0 6px #60ff8a66)}
 #tip{stroke:#60ff8a;stroke-width:4;fill:#001d09}
-#reply{text-align:center;color:var(--g)}
-#pack{max-width:100%}
 </style></head>
 <body><main>
-<button id=face aria-label="Pet Pip"><span id=glyph>:)</span></button>
+<button id=face aria-label="Pet Billy"><span id=glyph>(:</span></button>
 <svg id=wire aria-hidden=true hidden><path id=cord /><circle id=tip r=14 /></svg>
 </main>
 <dialog id=panel>
-<div class=row><h2>Pip’s pocket</h2><button id=close>Done</button></div>
-<section id=reply><div id=title></div><div id=caption></div></section>
+<div class=row><h2>Billy</h2><button id=close>Done</button></div>
 <div class=row><span id=status>Touch only</span><button id=sound aria-label="Toggle audio"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id=waves d="M15 8q4 4 0 8M18 5q7 7 0 14"/></svg></button></div>
 
 <h3>MOTION</h3><div id=meter>Waiting for motion</div>
 <p id=help>Allow motion when prompted. Keep hold of your phone. Use rehearsal below for airborne tricks.</p>
 <button id=enable>Enable motion</button>
 <label class=row>Response<select id=sense><option value=".8">Gentle</option><option value="1" selected>Normal</option><option value="1.25">Sensitive</option></select></label>
-<label class=row>Stance<select id=stance><option value="1">Regular</option><option value="-1">Goofy</option></select></label>
+<label class=row>Main hand<select id=stance><option value="1">Right</option><option value="-1">Left</option></select></label>
 <h3>REHEARSAL</h3><small>Simulated moves don’t count toward records.</small>
 <div id=demos></div>
 <h3>MEMORY</h3><div id=stats></div>
 <details><summary>How to play</summary>
-<p>Tap for a chirp. Stroke the face to comfort Pip. Give a gentle wiggle for a dizzy reply. Pip learns which replies you pet and favors them over time.</p>
-<p>With a secure two-handed grip, turn the screen like a steering wheel for a shove-it. Roll around the long side for flips, or end over end for an Impossible. Combine a roll and a turn for varials, hardflips, tre flips and lasers. Pause briefly between moves.</p>
-<p>Low gravity suggests airtime. A strong jolt after it makes Pip sad. These are estimates. Never throw, hit or drop your phone. Motion runs only while open. Memory stays on this device.</p></details>
+<p>Tap once for sound and motion access. Hold the phone securely. A roll around the long axis gives a flip, a flat turn gives a shuvit. Finish screen up. Chain tricks within 4.5 seconds.</p>
+<p>Only sustained low gravity followed by a catch counts as big air. Keep hold of your phone and use rehearsal to try drops. Motion and screen wake require the app to stay visible.</p></details>
 <details><summary>Voice credits</summary><p>Speech by Dvortygirl, via Wikimedia Commons. Adapted with pitch shifts, filtering, modulation and edits. <a href="./voice/credits.txt">Sources and licenses</a></p></details></dialog><script type=module src="app.js"></script></body></html>
