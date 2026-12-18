@@ -17,18 +17,135 @@ function buzz(ms,amp=255){
 }
 function stopSound(){
  ++sequence
+ voiceOff()
  clearTimeout(watchdog)
  if(native)native.postMessage('stop')
  if(bus&&audio){bus.gain.cancelScheduledValues(audio.currentTime);bus.gain.setValueAtTime(0,audio.currentTime)}
  if(playing){try{playing.stop()}catch{}playing=null}
 }
-// The fly loop plays only while Billy is airborne and is cut the instant he is caught.
+// Contact: the throw just ended in a hand or on the floor. Finish the "ooowph".
 function cue(k){
+ if(k==='contact'){if(native){native.postMessage('stop');nativeOn=false}else voicePh();lastCatch=performance.now();buzz(25,160);return}
  if(k==='stop'||k==='cancel')return stopSound()
- if(k==='catch'){stopSound();lastCatch=performance.now();land();buzz(35,200);return}
- if(glyph.textContent!=='0:'&&!glyph.classList.contains('trick'))show('0:')
- speak('fly',true,{rate:.88+Math.random()*.24})
- clearTimeout(watchdog);watchdog=setTimeout(stopSound,1300)
+}
+// ---- Billy's live voice ----
+// One continuous synth voice, steered on every motion sample: thrown up it is one
+// long "woooo" that climbs with the phone's height, on the way down it sinks into
+// "oooow" and ends in "ph" on contact; shaken it babbles a syllable per jolt.
+// Formants (F1, F2 in Hz) for the vowels it sings.
+const VOWEL={w:[290,610],u:[330,820],o:[500,920],a:[780,1250],e:[530,1850],i:[320,2300]}
+const mixV=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k]
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+let vox=null,nativeOn=false
+function voiceGraph(){
+ if(vox||!audio)return vox
+ const A=audio,osc=A.createOscillator(),sub=A.createOscillator(),subG=A.createGain()
+ osc.type='sawtooth';sub.type='square';subG.gain.value=.22
+ // Vibrato in cents, so it stays musical at any pitch.
+ const vib=A.createOscillator(),vibG=A.createGain();vib.frequency.value=5.6;vibG.gain.value=0
+ vib.connect(vibG);vibG.connect(osc.detune);vibG.connect(sub.detune)
+ // Billy's robot buzz: an 84 Hz flutter on the loudness, like his recorded voice.
+ const src=A.createGain(),am=A.createGain(),buzzOsc=A.createOscillator(),buzzG=A.createGain()
+ buzzOsc.type='square';buzzOsc.frequency.value=84;buzzG.gain.value=.16;am.gain.value=.84
+ buzzOsc.connect(buzzG).connect(am.gain)
+ osc.connect(src);sub.connect(subG).connect(src);src.connect(am)
+ const f1=A.createBiquadFilter(),f2=A.createBiquadFilter(),g1=A.createGain(),g2=A.createGain(),lp=A.createBiquadFilter(),dry=A.createGain()
+ f1.type=f2.type='bandpass';f1.Q.value=5;f2.Q.value=8;g1.gain.value=2.4;g2.gain.value=1.5
+ lp.type='lowpass';lp.frequency.value=2600;dry.gain.value=.12
+ // Consonants: a quick dip in this gain makes the b and l of "blabala".
+ const artic=A.createGain(),env=A.createGain();env.gain.value=0
+ am.connect(f1).connect(g1).connect(artic);am.connect(f2).connect(g2).connect(artic);am.connect(lp).connect(dry).connect(artic)
+ artic.connect(env)
+ // Breath noise for the "wh" and the closing "ph".
+ const nb=A.createBuffer(1,A.sampleRate,A.sampleRate),nd=nb.getChannelData(0)
+ for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1
+ const ns=A.createBufferSource(),nf=A.createBiquadFilter(),ng=A.createGain()
+ ns.buffer=nb;ns.loop=true;nf.type='bandpass';nf.frequency.value=1100;nf.Q.value=1.2;ng.gain.value=0
+ ns.connect(nf).connect(ng)
+ const comp=A.createDynamicsCompressor(),out=A.createGain();out.gain.value=.9
+ env.connect(comp);ng.connect(comp);comp.connect(out).connect(A.destination)
+ for(const o of [osc,sub,vib,buzzOsc,ns])o.start()
+ vox={osc,sub,vibG,f1,f2,env,artic,ng,nf,level:0,hold:0,vowel:'a',timer:0}
+ return vox
+}
+function voiceSet(f,[a,b],level,{vib=0,breath=0,tc=.03}={}){
+ const v=voiceGraph();if(!v)return
+ const t=audio.currentTime
+ if(t<v.hold)return
+ if(memory.mute||document.hidden||!activated)level=0,breath=0
+ if(level===0&&v.level===0)return
+ v.osc.frequency.setTargetAtTime(f,t,tc);v.sub.frequency.setTargetAtTime(f/2,t,tc)
+ v.f1.frequency.setTargetAtTime(a,t,.035);v.f2.frequency.setTargetAtTime(b,t,.035)
+ v.env.gain.setTargetAtTime(level,t,level>v.level?.02:.07)
+ v.vibG.gain.setTargetAtTime(vib,t,.08);v.ng.gain.setTargetAtTime(breath,t,.03)
+ v.level=level
+ // If the sensors go quiet (menu open, app hidden), fade instead of hanging on.
+ clearTimeout(v.timer);if(level)v.timer=setTimeout(voiceOff,260)
+}
+function voiceOff(){if(vox)voiceSet(vox.osc.frequency.value,VOWEL.u,0)}
+// Height (m above the release point) sets the pitch: about an octave per 45 cm.
+function voiceAir(h,vz,el){
+ const f=clamp(250*2**(h/.45),85,1100)
+ let vowel,level=.5+.3*clamp(Math.abs(vz)/4,0,1),vib=20,breath=0
+ if(vz>0){
+   // "w-oooo" opening up as it nears the top
+   vowel=mixV(mixV(VOWEL.w,VOWEL.u,clamp(el/.12,0,1)),VOWEL.o,clamp(1-vz/2,0,1)*.7)
+   vib=20+40*clamp(1-vz/3,0,1);breath=el<.08?.12:0
+ }else{
+   // "ooooow" sinking, closing toward "w" as it falls below the hand
+   const down=clamp(-vz/5,0,1)
+   vowel=mixV(VOWEL.o,h<0?VOWEL.w:VOWEL.u,down)
+   vib=45-25*down
+ }
+ voiceSet(f,vowel,level,{vib,breath})
+}
+function voiceSpin(speed){
+ const k=clamp(speed/900,0,1)
+ voiceSet(230+380*k,mixV(VOWEL.u,VOWEL.o,k),.42,{vib:30})
+}
+function voiceBabble(energy,syllable){
+ const v=voiceGraph();if(!v)return
+ const e=clamp(energy/1.6,0,1),f=(170+280*e)*(1+(Math.random()-.5)*.1)
+ if(syllable&&audio.currentTime>=v.hold&&!memory.mute){
+   const t=audio.currentTime,next=['a','u','a','o','u','i','e','a','u'].filter(x=>x!==v.vowel)
+   v.vowel=next[Math.floor(Math.random()*next.length)]
+   // b: a short closure; l: the tongue flick, a dip in the second formant
+   v.artic.gain.cancelScheduledValues(t);v.artic.gain.setValueAtTime(.05,t);v.artic.gain.setTargetAtTime(1,t+.015,.018)
+   if(Math.random()<.45){v.f2.frequency.cancelScheduledValues(t);v.f2.frequency.setValueAtTime(1000,t)}
+   v.osc.frequency.cancelScheduledValues(t);v.osc.frequency.setValueAtTime(f*.82,t)
+ }
+ voiceSet(f,VOWEL[v.vowel],.3+.5*e,{vib:15,tc:.025})
+}
+// The "ph" at the end of "oooowph": pitch drops, lips close, a puff of air.
+function voicePh(){
+ const v=voiceGraph();if(!v||memory.mute)return
+ const t=audio.currentTime,f=v.osc.frequency.value
+ for(const p of [v.osc.frequency,v.sub.frequency,v.f2.frequency,v.env.gain,v.ng.gain,v.nf.frequency])p.cancelScheduledValues(t)
+ v.osc.frequency.setValueAtTime(f,t);v.osc.frequency.exponentialRampToValueAtTime(Math.max(60,f*.55),t+.1)
+ v.sub.frequency.setValueAtTime(f/2,t);v.sub.frequency.exponentialRampToValueAtTime(Math.max(30,f*.27),t+.1)
+ v.f2.frequency.setValueAtTime(v.f2.frequency.value,t);v.f2.frequency.linearRampToValueAtTime(600,t+.05)
+ v.env.gain.setValueAtTime(v.env.gain.value,t);v.env.gain.linearRampToValueAtTime(0,t+.06)
+ v.nf.frequency.setValueAtTime(800,t)
+ v.ng.gain.setValueAtTime(0,t+.04);v.ng.gain.linearRampToValueAtTime(.45,t+.05);v.ng.gain.setTargetAtTime(0,t+.06,.035)
+ v.level=0;v.hold=t+.22;clearTimeout(v.timer)
+}
+// Every motion sample: the detector says what Billy is doing, the voice follows.
+function drive(s){
+ if(native){
+   // The iOS shell plays its own sound; it can only start and stop a loop.
+   const on=s.mode==='air'||s.mode==='spin'
+   if(on!==nativeOn){nativeOn=on;native.postMessage(on?'loop':'stop')}
+   return
+ }
+ if(!audio)return
+ if(s.mode==='air'){if(glyph.textContent!=='0:'&&!glyph.classList.contains('trick'))show('0:');voiceAir(s.h,s.vz,s.el)}
+ else if(s.mode==='spin')voiceSpin(s.speed)
+ else if(s.mode==='babble')voiceBabble(s.energy,s.syllable)
+ else if(vox?.level)voiceOff()
+}
+// Demo buttons: play a made-up throw or shake through the same voice.
+function simulate(len,fn,end){
+ const t0=performance.now(),id=setInterval(()=>{const t=(performance.now()-t0)/1000;if(t>=len){clearInterval(id);end?.();return}fn(t)},16)
 }
 function unlock(){
  if(native)return
@@ -81,11 +198,6 @@ function land(){
  o.frequency.setValueAtTime(150*v,now);o.frequency.exponentialRampToValueAtTime(55,now+.09)
  g.gain.setValueAtTime(.7,now);g.gain.exponentialRampToValueAtTime(.001,now+.11)
  o.connect(g).connect(audio.destination);o.start(now);o.stop(now+.12)
-}
-function rattle(){
- if(!audio||memory.mute||document.hidden)return
- let t=audio.currentTime
- for(let i=0;i<9;i++){noise(t,.03,{freq:3000+Math.random()*2500,q:3,gain:.55*(1-i/12)});t+=.035+Math.random()*.03}
 }
 function ouww(){
  if(!audio||memory.mute||document.hidden)return
@@ -163,7 +275,7 @@ function react(k,data={},demo=false){
  if(k==='trick'){
    const r=demo?{gain:catalog.find(t=>t.name===data.name)?.points??100,mult:data.combo||1,combo:data.combo||1,score:0,isNew:false,done:[],records:[]}:game.land(data.name,data.angles)
    streak=r.combo
-   speak('trick');sting(r.combo);buzz(40,220)
+   land();speak('trick');sting(r.combo);buzz(40,220)
    show(data.name,r.combo);burst(r.isNew?90:40+r.combo*8)
    pop('+'+r.gain+(r.mult>1?'  ×'+r.mult:''))
    const notes=[]
@@ -178,7 +290,7 @@ function react(k,data={},demo=false){
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);const r=game.air(data.air);pop('AIR +'+r.gain);toast(r.done.map(q=>'✓ '+q.text));hud()}
-   if(demo){cue('fly');setTimeout(()=>{if(!detector.flight){cue('stop');cue('catch')}},480)}return
+   if(demo){const v0=3.4;simulate(2*v0/9.81,t=>drive({mode:'air',h:v0*t-4.905*t*t,vz:v0-9.81*t,el:t}),()=>{cue('contact');land()})}return
  }
  if(['drop','ouch','shake'].includes(k)){
    // Bailing never costs progress: the running combo is banked as it stands.
@@ -186,9 +298,11 @@ function react(k,data={},demo=false){
    if(banked)toast(['BANKED '+banked.score+' · ×'+banked.n])
    streak=0;hud()
    clearTimeout(rest);rest=setTimeout(()=>show(k==='shake'?'0:':'D:'),k==='shake'?0:500)
+   if(k==='shake'&&demo){let n=0;simulate(1.3,t=>drive({mode:'babble',energy:1.2+.3*Math.sin(t*9),syllable:Math.floor(t*9)>n&&(n=Math.floor(t*9),true)}),voiceOff)}
  }
  if(k!=='trick')buzz(k==='drop'?90:50,k==='drop'?255:170)
- if(k==='shake'){stopSound();rattle();return}
+ // The shake voice is live (see drive): no canned clip on top of it.
+ if(k==='shake')return
  speak(k)
 }
 // ---- juice: particles, score pops, toasts, HUD ----
@@ -232,6 +346,7 @@ function hud(){
  document.documentElement.classList.toggle('rainbow',c==='rainbow')
 }
 const detector=new Detector(react,cue)
+detector.live=drive
 for(const [id,key] of [['sense','sensitivity'],['stance','mirror']]){
  const el=$('#'+id);el.value=memory[id];detector[key]=(key==='mirror'?-1:1)*el.value
  el.onchange=()=>{memory[id]=+el.value;detector[key]=(key==='mirror'?-1:1)*el.value;detector.reset();save()}
@@ -480,10 +595,11 @@ function release(){
 }
 face.onpointerdown=e=>{
  if(!e.isPrimary)return
- const catching=detector.flight?.sounding
- if(!detector.flight)detector.reset()
- touchAt=performance.now();pressed=!!catching;jolt=0;rubbed=0;touchInfo={pressure:0,size:0}
- if(catching)cue('catch')
+ // Touching the screen while Billy is up means he was caught.
+ const catching=!!(detector.flight?.sounding||detector.air||detector.settle)
+ if(catching)detector.touch()
+ else if(!detector.flight&&!detector.settle)detector.reset()
+ touchAt=performance.now();pressed=catching;jolt=0;rubbed=0;touchInfo={pressure:0,size:0}
  start=[e.clientX,e.clientY];lastPoint=start;face.setPointerCapture(e.pointerId)
  const [rx,ry]=dock()
  if(Math.abs(e.clientX-rx)<W*size()/2+22&&e.clientY<ry+H*size()/2+22){
