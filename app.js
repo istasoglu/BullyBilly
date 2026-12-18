@@ -85,6 +85,22 @@ function rattle(){
  let t=audio.currentTime
  for(let i=0;i<9;i++){noise(t,.03,{freq:3000+Math.random()*2500,q:3,gain:.55*(1-i/12)});t+=.035+Math.random()*.03}
 }
+function ouww(){
+ if(!audio||memory.mute||document.hidden)return
+ const t=audio.currentTime,v=.92+Math.random()*.16,o=audio.createOscillator(),f=audio.createBiquadFilter(),g=audio.createGain()
+ o.type='sawtooth';o.frequency.setValueAtTime(260*v,t);o.frequency.linearRampToValueAtTime(330*v,t+.35);o.frequency.exponentialRampToValueAtTime(150*v,t+1.1)
+ f.type='bandpass';f.Q.value=5;f.frequency.setValueAtTime(380,t);f.frequency.linearRampToValueAtTime(420,t+.5);f.frequency.linearRampToValueAtTime(950,t+.85);f.frequency.linearRampToValueAtTime(600,t+1.1)
+ g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(.9,t+.08);g.gain.setValueAtTime(.9,t+.8);g.gain.exponentialRampToValueAtTime(.001,t+1.15)
+ o.connect(f).connect(g).connect(audio.destination);o.start(t);o.stop(t+1.2)
+}
+function sting(combo=1){
+ if(!audio||memory.mute||document.hidden)return
+ const t=audio.currentTime,base=[523,659,784,1047],n=Math.min(6,3+combo)
+ for(let i=0;i<n;i++){const o=audio.createOscillator(),g=audio.createGain(),at=t+i*.07
+  o.type='square';o.frequency.value=base[i%4]*(i>=4?2:1)
+  g.gain.setValueAtTime(.001,at);g.gain.exponentialRampToValueAtTime(.18,at+.01);g.gain.exponentialRampToValueAtTime(.001,at+.16)
+  o.connect(g).connect(audio.destination);o.start(at);o.stop(at+.18)}
+}
 let rest,streak=0,lastTrick=-Infinity
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 function show(value,combo=0){
@@ -143,7 +159,7 @@ function react(k,data={},demo=false){
    }
    // Landed: an upside-down "B)" first, then the trick's name.
    const c=demo?data.combo:streak
-   show('B)');speak('trick');buzz(40,220)
+   show('B)');speak('trick');sting(streak||1);buzz(40,220)
    clearTimeout(rest);rest=setTimeout(()=>show(data.name,c),850);return
  }
  if(k==='air'){
@@ -352,7 +368,7 @@ function stretch(e){
  const step=Math.floor(ratio*12)
  if(step>pull.step)wireTick()
  pull.step=step;pull.ratio=ratio;pull.at=[x,y];pull.last=e
- if(ratio>.12&&!pull.sad){pull.sad=true;clearTimeout(rest);glyph.classList.remove('trick');glyph.textContent='):'}
+ if(ratio>.12&&!pull.sad){pull.sad=true;ouww();clearTimeout(rest);glyph.classList.remove('trick');glyph.textContent='):'}
  draw(x,y,ratio,0,pull.fade)
 }
 function pullTick(){
