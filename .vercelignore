@@ -3,3 +3,4 @@ outputs/
 test.mjs
 .github/
 *.md
+tools/
