@@ -2,7 +2,7 @@
 <html lang=en><head>
 <meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name=theme-color content="#000000"><meta name=apple-mobile-web-app-capable content=yes>
-<meta name=apple-mobile-web-app-title content=Billy><link rel=preload as=font href=Anton-Regular.ttf crossorigin><title>Billy</title><link rel=manifest href=manifest.webmanifest><link rel=apple-touch-icon href=icon.png><link rel=icon href=icon.png>
+<meta name=apple-mobile-web-app-title content=Billy><link rel=preload as=font href=Anton-Regular.ttf crossorigin><title>Bully Billy</title><link rel=manifest href=manifest.webmanifest><link rel=apple-touch-icon href=icon.png><link rel=icon href=icon.png>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 :root{color-scheme:dark;--g:#60ff8a;--dim:#92a39a;font:15px ui-monospace,Menlo,monospace;background:#000;color:var(--g)}
@@ -31,18 +31,20 @@ dialog button,select{background:#1b2821;color:var(--g);margin:3px 0;font-size:14
 
 #face:active{transform:none}
 #wire{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:visible}
-#cord{stroke:#60ff8a;stroke-linecap:round;fill:none;filter:drop-shadow(0 0 6px #60ff8a66)}
-#tip{stroke:#60ff8a;stroke-width:4;fill:#001d09}
+#ribbon path{fill:none;stroke-width:7;stroke-linecap:round}
+#block{fill:#7f7f7f}
+#tagBox{fill:#000;stroke:#7f7f7f;stroke-width:4;transition:opacity .12s}
+#tag text{fill:#ee1c24;font:700 22px system-ui,sans-serif}
 </style></head>
 <body><main>
 <button id=face aria-label="Pet Billy"><span id=glyph>(:</span></button>
-<svg id=wire aria-hidden=true hidden><path id=cord /><circle id=tip r=14 /></svg>
+<svg id=wire aria-hidden=true><rect id=block x=0 y=0 width=110 height=30 hidden /><g id=ribbon><path stroke="#ee1c24" hidden /><path stroke="#ffe600" hidden /><path stroke="#3f48cc" hidden /><path stroke="#22b14c" hidden /></g><g id=tag><rect id=tagBox x=-60 y=-17 width=120 height=34 rx=9 /><text text-anchor=middle dy=8>bully billy</text></g></svg>
 </main>
 <dialog id=panel>
 <div class=row><h2>Billy</h2><button id=close>Done</button></div>
 <div class=row><span id=status>Touch only</span><button id=sound aria-label="Toggle audio"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id=waves d="M15 8q4 4 0 8M18 5q7 7 0 14"/></svg></button></div>
 
-<h3>MOTION</h3><div id=meter>Waiting for motion</div>
+<button id=testSound>Unmute &amp; test sound</button><h3>MOTION</h3><div id=meter>Waiting for motion</div>
 <p id=help>Allow motion when prompted. Keep hold of your phone. Use rehearsal below for airborne tricks.</p>
 <button id=enable>Enable motion</button>
 <label class=row>Response<select id=sense><option value=".8">Gentle</option><option value="1" selected>Normal</option><option value="1.25">Sensitive</option></select></label>

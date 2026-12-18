@@ -1,16 +1,38 @@
-import {Detector} from './motion.js'
+import {Detector,axes} from './motion.js'
 const $=s=>document.querySelector(s)
 const panel=$('#panel'), face=$('#face'),glyph=$('#glyph')
 let memory={total:0,best:0,book:{},combo:0,sense:1,stance:1,mute:false}
 try{Object.assign(memory,JSON.parse(localStorage.pip3))}catch{}
 function save(){try{localStorage.pip3=JSON.stringify(memory)}catch{}}
 if(!memory.billy){memory.billy=true;memory.stance=1;memory.sense=1;memory.best=0;save()}
-let audio,bus
+const native=window.webkit?.messageHandlers?.billy
+let audio,bus,playing,watchdog,lastCatch=-Infinity
+const android=window.BillyAndroid
+function buzz(ms,amp=255){
+ if(android)try{android.vibrate(Math.round(ms),Math.max(1,Math.min(255,Math.round(amp))));return}catch{}
+ if(native)native.postMessage('tick');else navigator.vibrate?.(Math.round(ms))
+}
+function stopSound(){
+ ++sequence
+ clearTimeout(watchdog)
+ if(native)native.postMessage('stop')
+ if(bus&&audio){bus.gain.cancelScheduledValues(audio.currentTime);bus.gain.setValueAtTime(0,audio.currentTime)}
+ if(playing){try{playing.stop()}catch{}playing=null}
+}
+// The fly loop plays only while Billy is airborne and is cut the instant he is caught.
+function cue(k){
+ if(k==='stop'||k==='cancel')return stopSound()
+ if(k==='catch'){stopSound();lastCatch=performance.now();speak('ouch');buzz(35,200);return}
+ speak('fly',true)
+ clearTimeout(watchdog);watchdog=setTimeout(stopSound,1300)
+}
 function unlock(){
+ if(native)return
+ try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
  try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}
 }
 const voices=new Map()
-const reactions=['hello','poke','pet','shake','ouch','fly','drop','trick']
+const reactions=['hello','poke','pet','shake','ouch','fly','drop','trick','tap']
 function clip(name){
  if(!voices.has(name)){
    voices.set(name,fetch('./voice/'+name+'.wav').then(r=>{
@@ -24,15 +46,18 @@ function clip(name){
  return voices.get(name)
 }
 let sequence=0
-async function speak(k){
+async function speak(k,loop=false,{gain,rate=1}={}){
+ if(memory.mute||document.hidden)return
+ if(native){native.postMessage(loop?'loop':k);return}
  if(memory.mute||!audio)return
  const id=++sequence
  const buffer=await clip(k)
  if(!buffer||id!==sequence||memory.mute||document.hidden)return
  if(bus)bus.gain.setTargetAtTime(0,audio.currentTime,.009)
- bus=audio.createGain();bus.gain.value=.78;bus.connect(audio.destination)
+ bus=audio.createGain();bus.gain.value=gain??(k==="tap"?.52:1);bus.connect(audio.destination)
  const source=audio.createBufferSource()
- source.buffer=buffer
+ playing=source;source.loop=loop
+ source.buffer=buffer;source.playbackRate.value=rate
  source.connect(bus)
  source.start()
 }
@@ -40,7 +65,7 @@ let rest,streak=0,lastTrick=-Infinity
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 function show(value,combo=0){
  clearTimeout(rest)
- const title=value!=='(:'&&value!=='D:'
+ const title=!['(:','D:','):'].includes(value)
  glyph.classList.toggle('trick',title)
  if(title){
    const rows=value.toUpperCase().split(' ')
@@ -60,7 +85,7 @@ function show(value,combo=0){
    face.getAnimations().forEach(a=>a.cancel())
    face.animate([{transform:'scale(.89)',opacity:.6},{transform:'scale(1.025)',offset:.65},{transform:'none'}],{duration:155,easing:'ease-out'})
  }
- if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1250:920)
+ if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1250:2920)
 }
 function wireTick(){
  if(!audio||memory.mute)return
@@ -84,15 +109,16 @@ function react(k,data={},demo=false){
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);save()}
-   speak('fly');return
+   if(demo){cue('fly');setTimeout(()=>{if(!detector.flight){cue('stop');cue('catch')}},480)}return
  }
  if(['drop','ouch','shake'].includes(k)){
    if(!demo)lastTrick=-Infinity
    show('D:')
  }
+ if(k!=='trick')buzz(k==='drop'?90:50,k==='drop'?255:170)
  speak(k)
 }
-const detector=new Detector(react)
+const detector=new Detector(react,cue)
 for(const [id,key] of [['sense','sensitivity'],['stance','mirror']]){
  const el=$('#'+id);el.value=memory[id];detector[key]=+el.value
  el.onchange=()=>{memory[id]=detector[key]=+el.value;detector.reset();save()}
@@ -112,19 +138,32 @@ function onMotion(e){
  const a=e.accelerationIncludingGravity,r=e.rotationRate
  if(document.hidden||a?.x==null||a.y==null||a.z==null)return
  const t=performance.now(),g=Math.hypot(a.x,a.y,a.z)/9.80665
- const v=[r?.beta||0,r?.gamma||0,r?.alpha||0]
+ const v=axes(r)
  if(t-lastSample>1500)state(r?.alpha==null?'Accel only':'● Motion', 'Keep hold of your phone. Use rehearsal for airborne moves.')
  lastSample=t
- if(pull||start)return
+ if(pull)return
+ if(start){if(t-touchAt<140)jolt=Math.max(jolt,Math.abs(g-1));return}
  if(panel.open){if(t-meterAt<200)return;meterAt=t;$('#meter').textContent=g.toFixed(2)+' g   /   '+Math.round(Math.hypot(...v))+'°/s';return}
  const l=e.acceleration
  detector.sample(t,g,v,l?.x==null?0:Math.hypot(l.x,l.y,l.z)/9.80665,t-orientationAt<70?up:(apple?-1:1)*a.z/9.80665,
    [a.x,a.y,a.z].map(x=>x/9.80665))
 }
-window.addEventListener('devicemotion',onMotion)
+if(native){
+ activated=true;listening=true
+ window.billyMotion=(t,x,y,z,gx,gy,gz,rx,ry,rz)=>{
+   if(document.hidden||pull||panel.open)return
+   const g=Math.hypot(x,y,z)
+   lastSample=performance.now()
+   if(start){if(lastSample-touchAt<140)jolt=Math.max(jolt,Math.abs(g-1));return}
+   detector.sample(t,g,[rx,ry,rz],Math.hypot(x-gx,y-gy,z-gz),-gz,[x,y,z])
+ }
+ window.billyForce=()=>{if(start&&!pull)hardPress()}
+ state('Motion','Core Motion · Right-handed by default')
+}else window.addEventListener('devicemotion',onMotion)
 async function wake(){
  unlock()
  const first=!activated;activated=true;
+ if(native){native.postMessage('resume');return}
  if(first){react('hello');reactions.forEach(clip)}
  try{
    if(!window.DeviceMotionEvent)throw Error()
@@ -135,7 +174,7 @@ async function wake(){
    }
    listening=true
    if(performance.now()-lastSample>1500)state('Checking…','Waiting for sensors…')
- }catch{state('Touch only','Motion unavailable. Allow motion in Safari site settings and reopen Pip, or use rehearsal.')}
+ }catch{state('Touch only','Motion unavailable. Allow motion in Safari site settings and reopen Billy, or use rehearsal.')}
 }
 setInterval(()=>{
  if(listening&&!document.hidden&&performance.now()-lastSample>2500&&++check>=3){
@@ -159,59 +198,129 @@ function volume(){
  $('#sound').setAttribute('aria-label',memory.mute?'Unmute':'Mute')
 }
 volume()
-$('#sound').onclick=()=>{unlock();memory.mute=!memory.mute;volume();save();if(memory.mute)bus?.disconnect();else speak('poke')}
-let start,pull,frame
-const wire=$('#wire'),cord=$('#cord'),tip=$('#tip')
-function draw(x,y,bend,progress){
- const w=innerWidth
- wire.removeAttribute('hidden')
- cord.setAttribute('d',`M${w} 0 Q${(w+x)/2+bend} ${y/2+bend} ${x} ${y}`)
- cord.setAttribute('stroke-width',10-6*progress)
- tip.setAttribute('cx',x);tip.setAttribute('cy',y)
- tip.style.fill=progress>=1?'#60ff8a':'#001d09'
- glyph.style.translate=`${(x-w)*.09}px ${y*.07}px`
- glyph.style.scale=`${1-progress*.13} ${1+progress*.08}`
+$('#sound').onclick=()=>{unlock();memory.mute=!memory.mute;volume();save();if(memory.mute)stopSound();else speak('poke')}
+$('#testSound').onclick=()=>{unlock();memory.mute=false;save();volume();speak('hello')}
+let start,pull,frame,touchAt=0,pressed=false,jolt=0,touchTimer,rubbed=0,lastPoint
+// How hard a touch is: real pressure where the screen reports it, else contact
+// size, else the jolt the accelerometer feels when a finger hits the glass.
+let touchInfo={pressure:0,size:0}
+function readTouch(e){
+ const p=e.pressure
+ if(e.pointerType!=='mouse'&&p>0&&p!==.5&&p!==1)touchInfo.pressure=Math.max(touchInfo.pressure,p)
+ const size=Math.max(e.width||0,e.height||0)
+ if(size>1)touchInfo.size=Math.max(touchInfo.size,size)
 }
+function strength(){
+ const fromPressure=touchInfo.pressure?(touchInfo.pressure-.15)/.6:0
+ const fromSize=touchInfo.size?(touchInfo.size-18)/40:0
+ const fromJolt=(jolt-.08)/.9
+ return Math.max(0,Math.min(1,Math.max(fromPressure,fromSize,fromJolt)))
+}
+function hardPress(){
+ if(pressed||pull||!start)return
+ pressed=true;react('ouch')
+}
+function touchLanded(){
+ if(!start||pull||pressed)return
+ const s=strength()
+ if(s>=.8)return hardPress()
+ speak('tap',false,{gain:.18+.7*s,rate:1.25-.4*s})
+ buzz(8+22*s,40+180*s)
+}
+function rub(){
+ if(!audio||memory.mute)return
+ const now=audio.currentTime,osc=audio.createOscillator(),gain=audio.createGain()
+ osc.type='triangle';osc.frequency.value=320+Math.random()*160
+ gain.gain.setValueAtTime(0,now)
+ gain.gain.linearRampToValueAtTime(.05,now+.004)
+ gain.gain.exponentialRampToValueAtTime(.0001,now+.05)
+ osc.connect(gain).connect(audio.destination)
+ osc.start(now);osc.stop(now+.055)
+}
+
+// Corner wire: a rainbow cord from the top-left corner to the "bully billy" tag.
+// It follows the finger closely but never stretches past MAX; vibration grows
+// with the stretch, and holding at full stretch for one second opens settings.
+const wire=$('#wire'),ribbon=[...document.querySelectorAll('#ribbon path')],block=$('#block'),tag=$('#tag'),tagBox=$('#tagBox')
+const ANCHOR=[18,12],REST=[86,28],HOLD=1000
+const maxReach=()=>Math.min(innerWidth,innerHeight)*.42+Math.hypot(REST[0]-ANCHOR[0],REST[1]-ANCHOR[1])
+function draw(x,y,ratio,sag=0){
+ const [ax,ay]=ANCHOR,dx=x-ax,dy=y-ay,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d
+ const out=ratio>.01||sag
+ block.toggleAttribute('hidden',!out);tagBox.style.opacity=out?1:0
+ ribbon.forEach((path,i)=>{
+   path.toggleAttribute('hidden',!out)
+   const o=(i-1.5)*6.5,mx=(ax+x)/2+nx*sag,my=(ay+y)/2+ny*sag
+   path.setAttribute('d',`M${ax+nx*o} ${ay+ny*o} Q${mx+nx*o} ${my+ny*o} ${x+nx*o} ${y+ny*o}`)
+ })
+ const angle=Math.atan2(dy,dx)*180/Math.PI*Math.min(1,ratio*4)
+ tag.setAttribute('transform',`translate(${x} ${y}) rotate(${angle})`)
+}
+draw(...REST,0)
 function stretch(e){
- const dx=Math.max(0,pull.x-e.clientX),dy=Math.max(0,e.clientY-pull.y)
- const threshold=Math.min(innerWidth*.67,innerHeight*.54,350)
- const ratio=Math.min(1,Math.hypot(dx,dy)/threshold,dx/(threshold*.36),dy/(threshold*.36))
+ const [ax,ay]=ANCHOR
+ let x=e.clientX-pull.grab[0],y=e.clientY-pull.grab[1]
+ const d=Math.hypot(x-ax,y-ay),max=maxReach(),restD=Math.hypot(REST[0]-ax,REST[1]-ay)
+ if(d>max){x=ax+(x-ax)*max/d;y=ay+(y-ay)*max/d}
+ const ratio=Math.max(0,Math.min(1,(Math.min(d,max)-restD)/(max-restD)))
  const step=Math.floor(ratio*12)
- if(step>pull.step&&performance.now()-pull.tick>26){
-   pull.tick=performance.now()
-   navigator.vibrate?.(15)
-   wireTick()
- }
- pull.step=step
- pull.end=[e.clientX,e.clientY,ratio]
- draw(e.clientX,e.clientY,Math.min(46,Math.hypot(dx,dy)*.26)*(1-ratio),ratio)
+ if(step>pull.step)wireTick()
+ pull.step=step;pull.ratio=ratio;pull.at=[x,y]
+ if(ratio>.12&&!pull.sad){pull.sad=true;clearTimeout(rest);glyph.classList.remove('trick');glyph.textContent='):'}
+ if(ratio>=.995)pull.maxAt??=performance.now();else pull.maxAt=null
+ draw(x,y,ratio)
 }
-function release(cancelled){
- const [x,y,p]=pull.end
+function pullBuzz(){
+ if(!pull)return
+ const r=pull.ratio||0
+ if(r>.02)buzz(android?48:8+30*r,12+243*Math.pow(r,1.4))
+ if(pull.maxAt!=null&&performance.now()-pull.maxAt>=HOLD){
+   pressed=true;buzz(140,255);release(false);menu()
+ }
+}
+function release(open){
+ if(!pull)return
+ clearInterval(pull.timer)
+ const [x,y]=pull.at,p=pull.ratio
  pull=null
+ show('(:')
  const then=performance.now()
- if(!cancelled&&p>=1)menu()
  function bounce(now){
-   const t=Math.max(0,(now-then)/440)
-   if(t>=1||matchMedia('(prefers-reduced-motion: reduce)').matches){
-     wire.setAttribute('hidden','');glyph.style.translate='';glyph.style.scale='';return
-   }
-   const f=Math.exp(-5*t)*Math.cos(10*t)
-   draw(innerWidth+(x-innerWidth)*f,y*f,65*Math.sin(16*t)*Math.exp(-5*t),Math.max(0,p*f))
+   const t=Math.max(0,(now-then)/600)
+   if(t>=1||reduce.matches)return draw(...REST,0)
+   const f=Math.exp(-6*t)*Math.cos(12*t)
+   draw(REST[0]+(x-REST[0])*f,REST[1]+(y-REST[1])*f,Math.max(0,p*Math.abs(f)),40*Math.sin(18*t)*Math.exp(-5*t))
    frame=requestAnimationFrame(bounce)
  }
  frame=requestAnimationFrame(bounce)
 }
 face.onpointerdown=e=>{
  if(!e.isPrimary)return
+ const catching=detector.flight?.sounding
  detector.reset()
- start=[e.clientX,e.clientY];face.setPointerCapture(e.pointerId)
- if(e.clientX>innerWidth-100&&e.clientY<135){
-   cancelAnimationFrame(frame);detector.reset()
-   unlock();pull={x:e.clientX,y:e.clientY,step:0,tick:-Infinity};stretch(e)
+ touchAt=performance.now();pressed=!!catching;jolt=0;rubbed=0;touchInfo={pressure:0,size:0}
+ if(catching)cue('catch')
+ start=[e.clientX,e.clientY];lastPoint=start;face.setPointerCapture(e.pointerId)
+ if(e.clientX<170&&e.clientY<75){
+   cancelAnimationFrame(frame);unlock()
+   pull={grab:[e.clientX-REST[0],e.clientY-REST[1]],step:0,ratio:0,at:REST,maxAt:null}
+   pull.timer=setInterval(pullBuzz,50)
+   stretch(e)
+ }else if(!pressed){
+   unlock();readTouch(e)
+   clearTimeout(touchTimer);touchTimer=setTimeout(touchLanded,75)
  }
 }
-face.onpointermove=e=>{if(e.isPrimary&&pull)stretch(e)}
+face.onpointermove=e=>{
+ if(!e.isPrimary)return
+ if(pull)return stretch(e)
+ if(!start)return
+ readTouch(e)
+ if(performance.now()-touchAt<75)return
+ rubbed+=Math.hypot(e.clientX-lastPoint[0],e.clientY-lastPoint[1]);lastPoint=[e.clientX,e.clientY]
+ if(rubbed>60){rubbed=0;rub();buzz(6,30)}
+ if(strength()>=.9)hardPress()
+}
 face.onpointercancel=face.onlostpointercapture=e=>{
  if(!e.isPrimary)return
  start=null;if(pull)release(true)
@@ -219,10 +328,12 @@ face.onpointercancel=face.onlostpointercapture=e=>{
 face.onpointerup=e=>{
  if(!e.isPrimary||!start)return
  const distance=Math.hypot(e.clientX-start[0],e.clientY-start[1])
+ if(!pull&&performance.now()-touchAt<75){clearTimeout(touchTimer);touchLanded()}
  start=null
- if(pull){stretch(e);release(false);return}
+ if(pull){release(true);return}
  if(!activated)return wake()
- unlock();react(distance>25?'pet':'poke')
+ if(!pressed&&distance>25)react('pet')
+ else if(!pressed&&performance.now()-touchAt>420)react('poke')
 }
 face.onclick=e=>{if(!e.detail)activated?react('pet'):wake()}
 for(const [label,k,combo] of [['Shake','shake'],['Bump','ouch'],['Drop','drop'],['Big air','air'],['Kickflip','trick'],['Heelflip','trick'],['Shuvit','trick'],['360 Shuvit','trick',3],['Tre Flip','trick',2]]){
@@ -230,7 +341,7 @@ for(const [label,k,combo] of [['Shake','shake'],['Bump','ouch'],['Drop','drop'],
  b.onclick=()=>{panel.close();unlock();react(k,{name:label,combo},true)}
  $('#demos').append(b)
 }
-document.addEventListener('visibilitychange',()=>{detector.reset();lastTrick=-Infinity;orientationAt=-Infinity;if(!document.hidden&&activated)audio?.resume()})
+document.addEventListener('visibilitychange',()=>{stopSound();detector.reset();lastTrick=-Infinity;orientationAt=-Infinity;if(!document.hidden&&activated)audio?.resume()})
 let lock
 async function keepScreen(){
  if(document.hidden||!navigator.wakeLock||lock&&!lock.released)return
@@ -238,4 +349,4 @@ async function keepScreen(){
 }
 document.addEventListener('visibilitychange',keepScreen)
 keepScreen()
-if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+if(!native&&!android&&'serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{})
