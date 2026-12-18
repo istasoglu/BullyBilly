@@ -125,10 +125,11 @@ function onMotion(e){
  const v=[r?.beta||0,r?.gamma||0,r?.alpha||0]
  if(t-lastSample>1500)state(r?.alpha==null?'Accel only':'● Motion', 'Keep hold of your phone. Use rehearsal for airborne moves.')
  lastSample=t
- if(pull)return
+ if(pull||start)return
  if(panel.open){if(t-meterAt<200)return;meterAt=t;$('#meter').textContent=g.toFixed(2)+' g   /   '+Math.round(Math.hypot(...v))+'°/s';return}
  const l=e.acceleration
- detector.sample(t,g,v,l?.x==null?0:Math.hypot(l.x,l.y,l.z)/9.80665,t-orientationAt<160?up:(apple?-1:1)*a.z/9.80665)
+ detector.sample(t,g,v,l?.x==null?0:Math.hypot(l.x,l.y,l.z)/9.80665,t-orientationAt<70?up:(apple?-1:1)*a.z/9.80665,
+   [a.x,a.y,a.z].map(x=>x/9.80665))
 }
 window.addEventListener('devicemotion',onMotion)
 async function wake(){
@@ -213,6 +214,7 @@ function release(cancelled){
 }
 face.onpointerdown=e=>{
  if(!e.isPrimary)return
+ detector.reset()
  start=[e.clientX,e.clientY];face.setPointerCapture(e.pointerId)
  if(e.clientX>innerWidth-100&&e.clientY<135){
    cancelAnimationFrame(frame);detector.reset()
@@ -238,7 +240,7 @@ for(const [label,k,combo] of [['Shake','shake'],['Bump','ouch'],['Drop','drop'],
  b.onclick=()=>{panel.close();unlock();react(k,{name:label,combo},true)}
  $('#demos').append(b)
 }
-document.addEventListener('visibilitychange',()=>{detector.reset();if(!document.hidden&&activated)audio?.resume()})
+document.addEventListener('visibilitychange',()=>{detector.reset();lastTrick=-Infinity;orientationAt=-Infinity;if(!document.hidden&&activated)audio?.resume()})
 let lock
 async function keepScreen(){
  if(document.hidden||!navigator.wakeLock||lock&&!lock.released)return

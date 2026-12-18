@@ -14,14 +14,30 @@ export function trick([x,y,z],mirror=1){
  if(s && Math.abs(z)>145)return (s===1?'':s*180+' ')+'Shuvit'
  return ''
 }
+// An IMU away from the spin axis can still measure centripetal acceleration.
+// A steady, perpendicular load consistent with a small sensor offset is a
+// candidate only after a launch. Ordinary gravity alone is never sufficient.
+function spinOffset(v,a,speed){
+ if(!a||speed<430)return null
+ const w=speed*Math.PI/180
+ const axial=a.reduce((n,x,i)=>n+x*v[i]/speed,0)
+ if(Math.abs(axial)>.19)return null
+ const offset=a.map((x,i)=>(x-axial*v[i]/speed)*9.80665/(w*w))
+ return Math.hypot(...offset)<=.073?offset:null
+}
+const MIN_FLIGHT=145, MAX_FLIGHT=1200, SETTLE=115
 export class Detector{
  constructor(send){this.send=send;this.mirror=1;this.sensitivity=1;this.reset()}
- reset(){this.last=null;this.run=null;this.until=0;this.pulses=[];this.high=false;this.low=null;this.speed=0}
- sample(t,g,v,linear=0,up=null){
-   if(this.last!==null&&(t-this.last>150||t<this.last))this.reset()
+ reset(){
+   this.last=null;this.run=null;this.until=0;this.pulses=[];this.high=false
+   this.flight=null;this.launch=-Infinity;this.speed=0
+ }
+ sample(t,g,v,linear=0,up=null,a=null){
+   if(![t,g,linear,...v].every(Number.isFinite)||g<0){this.reset();return}
+   if(this.last!==null&&(t-this.last>85||t<=this.last))this.reset()
    const dt=this.last===null?0:(t-this.last)/1000;this.last=t
    if(t<this.until)return
-   const raw=Math.hypot(...v), shock=g*this.sensitivity
+   const raw=Math.hypot(...v),shock=g*this.sensitivity
    this.speed+=(raw-this.speed)*(1-Math.exp(-dt/.032))
    const pulse=Math.max(shock,linear*this.sensitivity*2.15)
    this.pulses=this.pulses.filter(p=>t-p<720)
@@ -30,39 +46,83 @@ export class Detector{
      if(!this.pulses.length||t-this.pulses.at(-1)>85)this.pulses.push(t)
    }
    if(pulse<1.38)this.high=false
-   if(g<.24)this.low??=t
-   if(!this.run&&(this.speed>155||g<.24||shock>2.95||this.pulses.length>=3))
-     this.run={start:t,active:t,a:[0,0,0],peak:0,lowTime:0,landing:0,down:0,stable:0,rot:0}
+
+   let f=this.flight
+   if(!f&&g>=1.48&&g<5.5)this.launch=t
+   const offset=spinOffset(v,a,raw)
+   const light=g<(f?.low ? .43 : .32)
+   if(!f&&t-this.launch<=190&&(light||(offset&&g<1.3))){
+     f=this.flight={start:t,v,angles:[0,0,0],low:light,offset,points:1,travel:0,peak:0,still:null}
+     this.run=null;this.pulses=[];this.launch=-Infinity
+     return
+   }
+   if(f){
+     if(f.end===undefined){
+       const steady=offset&&f.offset&&g<1.45&&Math.hypot(...offset.map((x,i)=>x-f.offset[i]))<.012
+       if(light||steady){
+         f.low=light
+         f.angles=f.angles.map((x,i)=>x+(v[i]+f.v[i])*.5*dt)
+         f.travel+=(raw+Math.hypot(...f.v))*.5*dt
+         f.v=v;f.points++
+         if(t-f.start>MAX_FLIGHT)this.reset()
+         return
+       }
+       f.end=t
+       f.duration=t-f.start
+       // Cover the last sample interval without integrating the catch itself.
+       const tail=Math.min(.034,dt)
+       f.angles=f.angles.map((x,i)=>x+f.v[i]*tail)
+       f.travel+=Math.hypot(...f.v)*tail
+       if(f.duration<MIN_FLIGHT||f.points<5||f.duration>MAX_FLIGHT){
+         this.reset()
+         if(g>5.5)this.finish(t,'drop',g)
+         return
+       }
+       f.name=trick(f.angles,this.mirror)
+     }
+     const age=t-f.end
+     f.peak=Math.max(g,f.peak)
+     if(f.peak>5.5)return this.finish(t,'drop',f.peak)
+     if(age<=100&&g>=1.55)f.catchAt??=t
+     if(f.catchAt===undefined){
+       if(age>100)this.reset()
+       return
+     }
+     if(t-f.catchAt>320||(!f.still&&t-f.catchAt>190))return this.finish(t,'drop',f.peak)
+     if(g<.68||g>1.35||raw>105||linear>.72){
+       f.still=null
+       return
+     }
+     if(!Number.isFinite(up)){f.still=null;return}
+     if(up<.66){
+       f.still=null
+       f.tilt??=t
+       if(t-f.tilt>=40)return this.finish(t,'drop',f.peak)
+       return
+     }
+     f.tilt=null
+     f.still??=t
+     if(t-f.still<SETTLE)return
+     if(f.name&&Math.hypot(...f.angles)>=.78*f.travel)
+       return this.finish(t,'trick',f.peak,f.name)
+     if(!f.name&&f.travel<110&&f.duration>=450)
+       return this.finish(t,'air',f.peak,'',f.duration)
+     if(f.travel>=110)return this.finish(t,'drop',f.peak)
+     this.reset();return
+   }
+
+   // The grounded path can react to knocks and shakes, never award points.
+   if(shock>2.95||this.pulses.length>=3)this.run??={start:t,peak:0}
    const r=this.run;if(!r)return
-   r.a=r.a.map((a,i)=>a+(Math.abs(v[i])>12?v[i]*dt:0))
-   r.rot+=raw*dt
    r.peak=Math.max(g,r.peak)
-   if(this.low!==null&&g>=.31){
-     r.lowTime=Math.max(r.lowTime,t-this.low);this.low=null
-   }
-   if(r.lowTime)r.landing=Math.max(r.landing,g)
-   const moving=this.speed>88||this.low!==null||shock>1.65||linear>1
-   if(moving){r.active=t;r.down=r.stable=0}
-   else if(up!==null&&g>.68&&g<1.35){
-     r.stable++;if(up<-.42)r.down++
-   }
-   const shake=this.pulses.length>=3&&r.lowTime<100&&r.rot<250&&Math.max(...r.a.map(Math.abs))<105
-   if(t-r.start>3000){this.reset();return}
-   if(!shake&&t-r.active<105)return
-   const name=trick(r.a,this.mirror)
-   const down=r.stable?r.down>r.stable/2:up!==null&&up<-.42
-   const air=!name&&r.rot<110&&r.lowTime>=450&&r.landing>=1.55?r.lowTime:0
-   const drop=(r.lowTime>=100&&r.landing>5.5)||r.peak>7
-   let kind=''
-   if(drop||(down&&(name||air||r.peak>3)))kind='drop'
-   else if(shake)kind='shake'
-   else if(name)kind='trick'
-   else if(air)kind='air'
-   else if(r.peak*this.sensitivity>2.95)kind='ouch'
-   this.run=null;this.low=null;this.speed=0
-   if(kind){
-     this.until=t+(kind==='shake'?850:240);this.pulses=[];this.high=false
-     this.send(kind,{name:kind==='trick'?name:'',air:kind==='air'?air:0,peak:r.peak})
-   }
+   if(t-r.start<195)return
+   if(r.peak>5.5)return this.finish(t,'drop',r.peak)
+   if(this.pulses.length>=3&&this.speed<250)return this.finish(t,'shake',r.peak)
+   if(r.peak*this.sensitivity>2.95)return this.finish(t,'ouch',r.peak)
+   this.run=null
+ }
+ finish(t,kind,peak,name='',air=0){
+   this.reset();this.last=t;this.until=t+(kind==='shake'?850:240)
+   this.send(kind,{name,air,peak})
  }
 }
