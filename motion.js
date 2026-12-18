@@ -36,11 +36,11 @@ const ON=240, QUIET=90, QUIET_MS=70, MAX_SPIN=1800, AIR_LOW=.45, AIR_MS=170
 // Landing verdict. When the spin or the fall stops, Billy waits a moment to see
 // whether a hand caught him or he hit something. A hand is never perfectly still,
 // a floor or a bed is; a hard surface gives a big spike, a soft one a bounce.
-export const LAND={SETTLE_MS:380,STILL_SPIN:3,STILL_G:.03,STILL_MS:170,IMPACT_G:6,BOUNCE_MS:30,FALL_MS:140,REST_MS:300}
+export const LAND={SETTLE_MS:300,STILL_SPIN:3,STILL_G:.03,STILL_MS:170,IMPACT_G:6,BOUNCE_MS:30,FALL_MS:140,REST_MS:300}
 // Launch speed: the extra push (above 1 g) the hand gives just before release.
 const PUSH_DEAD=.12, PUSH_LEAK=.35, MAX_V0=8
 // Shake babble: syllables on each jolt of a shake, voice loudness from its energy.
-export const BABBLE={ON:.4,SYL_HI:.7,SYL_LO:.4,SYL_GAP:55}
+export const BABBLE={ON:.4,SYL_HI:.8,SYL_LO:.4,SYL_GAP:55}
 export class Detector{
  constructor(send,cue=()=>{}){this.send=send;this.cue=cue;this.live=()=>{};this.mirror=1;this.sensitivity=1;this.why=()=>{};this.push=0;this.energy=0;this.gh=[];this.still=0;this.restedAt=-Infinity;this.syls=[];this.shakeHi=false;this.gyro=false;this.reset()}
  reset(){
@@ -62,7 +62,7 @@ export class Detector{
    this.gh.push([t,g]);while(this.gh.length&&t-this.gh[0][0]>160)this.gh.shift()
    // Shake energy and syllables, from the acceleration the hand adds.
    const lin=(linear>0?linear:Math.abs(g-1))*this.sensitivity
-   this.energy+=(lin-this.energy)*(1-Math.exp(-dt/(lin>this.energy?.04:.12)))
+   this.energy+=(lin-this.energy)*(1-Math.exp(-dt/(lin>this.energy?.015:.12)))
    let syllable=false
    if(lin>BABBLE.SYL_HI&&!this.shakeHi){this.shakeHi=true;if(!this.syls.length||t-this.syls.at(-1)>BABBLE.SYL_GAP){this.syls.push(t);syllable=true}}
    if(lin<BABBLE.SYL_LO)this.shakeHi=false
@@ -78,7 +78,7 @@ export class Detector{
      return this.live({mode:'air',h:a.v0*el-4.905*el*el,vz:a.v0-9.81*el,el,v0:a.v0})
    }
    if(f?.sounding&&Math.hypot(...f.angles)>.6*f.travel)return this.live({mode:'spin',speed:raw})
-   if(!this.settle&&t>=this.quietUntil&&this.energy>BABBLE.ON&&this.syls.length>=2)return this.live({mode:'babble',energy:this.energy,syllable})
+   if(!this.settle&&t>=this.quietUntil&&this.energy>BABBLE.ON&&this.syls.length>=1)return this.live({mode:'babble',energy:this.energy,syllable})
    this.live({mode:'idle'})
  }
  step(t,dt,g,v,raw,linear,up){
@@ -96,7 +96,7 @@ export class Detector{
    if(g<AIR_LOW){
      this.free??={start:t,spin:0,v0:Math.min(MAX_V0,this.push)}
      this.free.spin+=raw*dt
-     if(!this.air&&t-this.free.start>=40)this.air={t0:this.free.start,v0:this.free.v0}
+     if(!this.air&&t-this.free.start>=20)this.air={t0:this.free.start,v0:this.free.v0}
    }else if(this.free){
      const fr=this.free;this.free=null
      if(!this.flight){
@@ -118,7 +118,7 @@ export class Detector{
      f.travel+=(raw+Math.hypot(...f.v))*.5*dt
      f.v=v;f.peak=Math.max(f.peak,g)
      if(g<AIR_LOW)f.low+=dt*1000
-     if(!f.sounding&&t-f.start>=60&&(f.low>=40||f.travel>200)&&!f.fromRest){
+     if(!f.sounding&&t-f.start>=30&&(f.low>=40||f.travel>200)&&!f.fromRest){
        f.sounding=true
        // Tossed (it went light) or flicked hard: follow it as a throw.
        if(!this.air&&(f.low>=40||f.v0>.8))this.air={t0:f.start,v0:f.v0}
@@ -152,7 +152,7 @@ export class Detector{
  land(t,g,up,pending){
    const wasAir=!!this.air||pending.kind!=='none'
    this.air=null;this.free=null
-   if(wasAir)this.cue('contact')
+   if(wasAir)this.cue('contact',pending.kind)
    this.settle={...pending,start:t,peak:Math.max(g,...this.gh.map(x=>x[1])),low:0,up}
  }
  // Returns true while the verdict is still open, so nothing else reads this sample.

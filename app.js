@@ -24,110 +24,112 @@ function stopSound(){
  if(playing){try{playing.stop()}catch{}playing=null}
 }
 // Contact: the throw just ended in a hand or on the floor. Finish the "ooowph".
-function cue(k){
- if(k==='contact'){if(native){native.postMessage('stop');nativeOn=false}else voicePh();lastCatch=performance.now();buzz(25,160);return}
+function cue(k,kind){
+ if(k==='contact'){
+   if(native){native.postMessage('stop');nativeOn=false}
+   else{voicePh();if(kind==='trick'||kind==='air')land()}
+   lastCatch=performance.now();buzz(25,160);return
+ }
  if(k==='stop'||k==='cancel')return stopSound()
 }
 // ---- Billy's live voice ----
-// One continuous synth voice, steered on every motion sample: thrown up it is one
-// long "woooo" that climbs with the phone's height, on the way down it sinks into
-// "oooow" and ends in "ph" on contact; shaken it babbles a syllable per jolt.
-// Formants (F1, F2 in Hz) for the vowels it sings.
-const VOWEL={w:[290,610],u:[330,820],o:[500,920],a:[780,1250],e:[530,1850],i:[320,2300]}
-const mixV=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k]
+// Billy's own recorded voice, kept playing and steered live on every motion
+// sample, the way a phone lightsaber keeps its hum running and bends its
+// loudness and pitch straight from the sensor (technique from aike/lightsaber.js,
+// MIT, see voice/credits.txt). Nothing waits for a clip to start or finish.
+// - Thrown or spun: the scream in fly.wav is stretched into one long "woooo" by
+//   overlapping short slices of it, so it never repeats as separate screams.
+//   Pitch follows speed, within a few semitones so it still sounds like Billy.
+// - Shaken: each jolt plays one real syllable cut from his speech clips, so it
+//   babbles in his own voice and only as fast as you shake.
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
+const st=n=>2**(n/12)
 let vox=null,nativeOn=false
+const decoded=new Map()   // name -> {buffer, segments (loud stretches, seconds)}
 function voiceGraph(){
  if(vox||!audio)return vox
- const A=audio,osc=A.createOscillator(),sub=A.createOscillator(),subG=A.createGain()
- osc.type='sawtooth';sub.type='square';subG.gain.value=.22
- // Vibrato in cents, so it stays musical at any pitch.
- const vib=A.createOscillator(),vibG=A.createGain();vib.frequency.value=5.6;vibG.gain.value=0
- vib.connect(vibG);vibG.connect(osc.detune);vibG.connect(sub.detune)
- // Billy's robot buzz: an 84 Hz flutter on the loudness, like his recorded voice.
- const src=A.createGain(),am=A.createGain(),buzzOsc=A.createOscillator(),buzzG=A.createGain()
- buzzOsc.type='square';buzzOsc.frequency.value=84;buzzG.gain.value=.16;am.gain.value=.84
- buzzOsc.connect(buzzG).connect(am.gain)
- osc.connect(src);sub.connect(subG).connect(src);src.connect(am)
- const f1=A.createBiquadFilter(),f2=A.createBiquadFilter(),g1=A.createGain(),g2=A.createGain(),lp=A.createBiquadFilter(),dry=A.createGain()
- f1.type=f2.type='bandpass';f1.Q.value=5;f2.Q.value=8;g1.gain.value=2.4;g2.gain.value=1.5
- lp.type='lowpass';lp.frequency.value=2600;dry.gain.value=.12
- // Consonants: a quick dip in this gain makes the b and l of "blabala".
- const artic=A.createGain(),env=A.createGain();env.gain.value=0
- am.connect(f1).connect(g1).connect(artic);am.connect(f2).connect(g2).connect(artic);am.connect(lp).connect(dry).connect(artic)
- artic.connect(env)
- // Breath noise for the "wh" and the closing "ph".
- const nb=A.createBuffer(1,A.sampleRate,A.sampleRate),nd=nb.getChannelData(0)
- for(let i=0;i<nd.length;i++)nd[i]=Math.random()*2-1
- const ns=A.createBufferSource(),nf=A.createBiquadFilter(),ng=A.createGain()
- ns.buffer=nb;ns.loop=true;nf.type='bandpass';nf.frequency.value=1100;nf.Q.value=1.2;ng.gain.value=0
- ns.connect(nf).connect(ng)
- const comp=A.createDynamicsCompressor(),out=A.createGain();out.gain.value=.9
- env.connect(comp);ng.connect(comp);comp.connect(out).connect(A.destination)
- for(const o of [osc,sub,vib,buzzOsc,ns])o.start()
- vox={osc,sub,vibG,f1,f2,env,artic,ng,nf,level:0,hold:0,vowel:'a',timer:0}
+ const A=audio,bus=A.createGain(),out=A.createGain()
+ bus.gain.value=0;out.gain.value=.95
+ // Pitch for every slice comes from one live source, so it bends instantly.
+ const rate=A.createConstantSource?A.createConstantSource():null
+ if(rate){rate.offset.value=1;rate.start()}
+ // A short echo gives it some space, as the lightsaber does.
+ const delay=A.createDelay(.5),fb=A.createGain(),wet=A.createGain()
+ delay.delayTime.value=.085;fb.gain.value=.22;wet.gain.value=.16
+ bus.connect(out);bus.connect(delay);delay.connect(fb).connect(delay);delay.connect(wet).connect(out)
+ const babble=A.createGain();babble.gain.value=1;babble.connect(out);babble.connect(delay)
+ out.connect(A.destination)
+ vox={bus,rate,babble,level:0,pitch:1,next:0,timer:0,idleAt:0,last:''}
  return vox
 }
-function voiceSet(f,[a,b],level,{vib=0,breath=0,tc=.03}={}){
+// Loud stretches of a clip, found once when it loads.
+function segments(buffer){
+ const d=buffer.getChannelData(0),sr=buffer.sampleRate,win=Math.round(sr*.01),env=[]
+ for(let i=0;i+win<=d.length;i+=win){let e=0;for(let j=i;j<i+win;j++)e+=d[j]*d[j];env.push(Math.sqrt(e/win))}
+ const top=Math.max(...env),out=[];let from=-1
+ env.forEach((e,i)=>{if(e>.35*top&&from<0)from=i;if((e<=.35*top||i===env.length-1)&&from>=0){if(i-from>=6)out.push([from/100,i/100]);from=-1}})
+ return out
+}
+function ready(name){
+ const have=decoded.get(name);if(have)return have
+ clip(name)?.then(buffer=>{if(buffer&&!decoded.has(name))decoded.set(name,{buffer,segments:segments(buffer)})})
+ return null
+}
+// One slice of a clip with a soft fade in and out.
+function slice(src,at,{dur=.1,gain=1,rate=1,live=false,attack=.03,release=.035,dest}){
+ const seg=src.segments.length?src.segments[Math.floor(Math.random()*src.segments.length)]:[0,src.buffer.duration]
+ const room=Math.max(0,seg[1]-seg[0]-dur*1.3),offset=seg[0]+Math.random()*room
+ const s=audio.createBufferSource(),g=audio.createGain()
+ s.buffer=src.buffer
+ if(live&&vox.rate){s.playbackRate.value=0;vox.rate.connect(s.playbackRate)}else s.playbackRate.value=rate
+ g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(gain,at+attack)
+ g.gain.setValueAtTime(gain,at+Math.max(attack,dur-release));g.gain.linearRampToValueAtTime(0,at+dur)
+ s.connect(g).connect(dest)
+ s.start(at,offset);s.stop(at+dur+.02)
+ s.onended=()=>{try{if(live&&vox.rate)vox.rate.disconnect(s.playbackRate)}catch{}s.disconnect();g.disconnect()}
+}
+// Keep slices of the scream overlapping a little ahead of the clock while it sounds.
+const SLICE=.1
+function feed(){
+ const v=vox,src=ready('fly')
+ if(!v||!src)return
+ const now=audio.currentTime
+ if(v.next<now)v.next=now
+ while(v.next<now+.03){slice(src,v.next,{dur:SLICE,gain:.85,live:true,dest:v.bus});v.next+=SLICE*.5}
+ if(!v.level&&now>v.idleAt+.15){clearInterval(v.timer);v.timer=0}
+}
+function voiceSet(level,pitch){
  const v=voiceGraph();if(!v)return
+ if(memory.mute||document.hidden||!activated)level=0
  const t=audio.currentTime
- if(t<v.hold)return
- if(memory.mute||document.hidden||!activated)level=0,breath=0
- if(level===0&&v.level===0)return
- v.osc.frequency.setTargetAtTime(f,t,tc);v.sub.frequency.setTargetAtTime(f/2,t,tc)
- v.f1.frequency.setTargetAtTime(a,t,.035);v.f2.frequency.setTargetAtTime(b,t,.035)
- v.env.gain.setTargetAtTime(level,t,level>v.level?.02:.07)
- v.vibG.gain.setTargetAtTime(vib,t,.08);v.ng.gain.setTargetAtTime(breath,t,.03)
- v.level=level
- // If the sensors go quiet (menu open, app hidden), fade instead of hanging on.
- clearTimeout(v.timer);if(level)v.timer=setTimeout(voiceOff,260)
+ if(level&&!v.level&&!v.timer){v.next=t;v.timer=setInterval(feed,12);feed()}
+ if(!level&&v.level)v.idleAt=t
+ if(level===v.level&&pitch===v.pitch)return
+ v.bus.gain.setTargetAtTime(level,t,level>v.level?.006:.02)
+ if(v.rate)v.rate.offset.setTargetAtTime(pitch,t,.01)
+ v.level=level;v.pitch=pitch
+ clearTimeout(v.watch);if(level)v.watch=setTimeout(voiceOff,260)
 }
-function voiceOff(){if(vox)voiceSet(vox.osc.frequency.value,VOWEL.u,0)}
-// Height (m above the release point) sets the pitch: about an octave per 45 cm.
-function voiceAir(h,vz,el){
- const f=clamp(250*2**(h/.45),85,1100)
- let vowel,level=.5+.3*clamp(Math.abs(vz)/4,0,1),vib=20,breath=0
- if(vz>0){
-   // "w-oooo" opening up as it nears the top
-   vowel=mixV(mixV(VOWEL.w,VOWEL.u,clamp(el/.12,0,1)),VOWEL.o,clamp(1-vz/2,0,1)*.7)
-   vib=20+40*clamp(1-vz/3,0,1);breath=el<.08?.12:0
- }else{
-   // "ooooow" sinking, closing toward "w" as it falls below the hand
-   const down=clamp(-vz/5,0,1)
-   vowel=mixV(VOWEL.o,h<0?VOWEL.w:VOWEL.u,down)
-   vib=45-25*down
- }
- voiceSet(f,vowel,level,{vib,breath})
-}
-function voiceSpin(speed){
- const k=clamp(speed/900,0,1)
- voiceSet(230+380*k,mixV(VOWEL.u,VOWEL.o,k),.42,{vib:30})
-}
+function voiceOff(){if(vox)voiceSet(0,vox.pitch)}
+// Pitch follows speed: still is Billy's own pitch, about 5 semitones up at 5 m/s.
+function voiceAir(vz){voiceSet(.55+.3*clamp(Math.abs(vz)/4,0,1),st(clamp(Math.abs(vz)/5,0,1)*5-1))}
+function voiceSpin(speed){voiceSet(.5,st(clamp(speed/1000,0,1)*4-1))}
 function voiceBabble(energy,syllable){
- const v=voiceGraph();if(!v)return
- const e=clamp(energy/1.6,0,1),f=(170+280*e)*(1+(Math.random()-.5)*.1)
- if(syllable&&audio.currentTime>=v.hold&&!memory.mute){
-   const t=audio.currentTime,next=['a','u','a','o','u','i','e','a','u'].filter(x=>x!==v.vowel)
-   v.vowel=next[Math.floor(Math.random()*next.length)]
-   // b: a short closure; l: the tongue flick, a dip in the second formant
-   v.artic.gain.cancelScheduledValues(t);v.artic.gain.setValueAtTime(.05,t);v.artic.gain.setTargetAtTime(1,t+.015,.018)
-   if(Math.random()<.45){v.f2.frequency.cancelScheduledValues(t);v.f2.frequency.setValueAtTime(1000,t)}
-   v.osc.frequency.cancelScheduledValues(t);v.osc.frequency.setValueAtTime(f*.82,t)
- }
- voiceSet(f,VOWEL[v.vowel],.3+.5*e,{vib:15,tc:.025})
+ const v=voiceGraph();if(!v||!syllable||memory.mute||document.hidden)return
+ const pool=['hello','shake','pet','poke'].filter(n=>n!==v.last).map(n=>[n,ready(n)]).filter(x=>x[1])
+ if(!pool.length)return
+ const [name,src]=pool[Math.floor(Math.random()*pool.length)],e=clamp(energy/1.6,0,1)
+ v.last=name
+ slice(src,audio.currentTime,{dur:.09+Math.random()*.06,gain:.45+.5*e,rate:st(e*3-1+(Math.random()-.5)*.6),attack:.006,release:.04,dest:v.babble})
 }
-// The "ph" at the end of "oooowph": pitch drops, lips close, a puff of air.
+// The "ph" at the end of "oooowph": the voice cuts off and a puff of air.
 function voicePh(){
- const v=voiceGraph();if(!v||memory.mute)return
- const t=audio.currentTime,f=v.osc.frequency.value
- for(const p of [v.osc.frequency,v.sub.frequency,v.f2.frequency,v.env.gain,v.ng.gain,v.nf.frequency])p.cancelScheduledValues(t)
- v.osc.frequency.setValueAtTime(f,t);v.osc.frequency.exponentialRampToValueAtTime(Math.max(60,f*.55),t+.1)
- v.sub.frequency.setValueAtTime(f/2,t);v.sub.frequency.exponentialRampToValueAtTime(Math.max(30,f*.27),t+.1)
- v.f2.frequency.setValueAtTime(v.f2.frequency.value,t);v.f2.frequency.linearRampToValueAtTime(600,t+.05)
- v.env.gain.setValueAtTime(v.env.gain.value,t);v.env.gain.linearRampToValueAtTime(0,t+.06)
- v.nf.frequency.setValueAtTime(800,t)
- v.ng.gain.setValueAtTime(0,t+.04);v.ng.gain.linearRampToValueAtTime(.45,t+.05);v.ng.gain.setTargetAtTime(0,t+.06,.035)
- v.level=0;v.hold=t+.22;clearTimeout(v.timer)
+ if(!audio||memory.mute)return
+ const v=voiceGraph(),t=audio.currentTime
+ v.bus.gain.cancelScheduledValues(t);v.bus.gain.setTargetAtTime(0,t,.012)
+ if(v.rate){v.rate.offset.cancelScheduledValues(t);v.rate.offset.setTargetAtTime(v.pitch*.85,t,.02)}
+ v.level=0;v.idleAt=t;clearTimeout(v.watch)
+ noise(t+.015,.09,{freq:900,q:1,gain:.3})
 }
 // Every motion sample: the detector says what Billy is doing, the voice follows.
 function drive(s){
@@ -138,10 +140,9 @@ function drive(s){
    return
  }
  if(!audio)return
- if(s.mode==='air'){if(glyph.textContent!=='0:'&&!glyph.classList.contains('trick'))show('0:');voiceAir(s.h,s.vz,s.el)}
+ if(s.mode==='air'){if(glyph.textContent!=='0:'&&!glyph.classList.contains('trick'))show('0:');voiceAir(s.vz)}
  else if(s.mode==='spin')voiceSpin(s.speed)
- else if(s.mode==='babble')voiceBabble(s.energy,s.syllable)
- else if(vox?.level)voiceOff()
+ else{if(vox?.level)voiceOff();if(s.mode==='babble')voiceBabble(s.energy,s.syllable)}
 }
 // Demo buttons: play a made-up throw or shake through the same voice.
 function simulate(len,fn,end){
@@ -150,7 +151,7 @@ function simulate(len,fn,end){
 function unlock(){
  if(native)return
  try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch{}
- try{audio??=new (window.AudioContext||window.webkitAudioContext)();audio.resume()}catch{}
+ try{audio??=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});audio.resume()}catch{}
 }
 const voices=new Map()
 const reactions=['hello','poke','pet','shake','ouch','fly','drop','trick','tap']
@@ -275,7 +276,7 @@ function react(k,data={},demo=false){
  if(k==='trick'){
    const r=demo?{gain:catalog.find(t=>t.name===data.name)?.points??100,mult:data.combo||1,combo:data.combo||1,score:0,isNew:false,done:[],records:[]}:game.land(data.name,data.angles)
    streak=r.combo
-   land();speak('trick');sting(r.combo);buzz(40,220)
+   if(demo)land();speak('trick');sting(r.combo);buzz(40,220)
    show(data.name,r.combo);burst(r.isNew?90:40+r.combo*8)
    pop('+'+r.gain+(r.mult>1?'  ×'+r.mult:''))
    const notes=[]
@@ -290,7 +291,7 @@ function react(k,data={},demo=false){
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);const r=game.air(data.air);pop('AIR +'+r.gain);toast(r.done.map(q=>'✓ '+q.text));hud()}
-   if(demo){const v0=3.4;simulate(2*v0/9.81,t=>drive({mode:'air',h:v0*t-4.905*t*t,vz:v0-9.81*t,el:t}),()=>{cue('contact');land()})}return
+   if(demo){const v0=3.4;simulate(2*v0/9.81,t=>drive({mode:'air',h:v0*t-4.905*t*t,vz:v0-9.81*t,el:t}),()=>cue('contact','air'))}return
  }
  if(['drop','ouch','shake'].includes(k)){
    // Bailing never costs progress: the running combo is banked as it stands.
@@ -416,7 +417,7 @@ async function wake(){
  unlock()
  const first=!activated;activated=true;
  if(native){native.postMessage('resume');return}
- if(first){react('hello');reactions.forEach(clip)}
+ if(first){react('hello');reactions.forEach(ready)}
  try{
    if(!window.DeviceMotionEvent)throw Error()
    if(typeof DeviceMotionEvent.requestPermission==='function'){
