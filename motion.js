@@ -99,13 +99,13 @@ export class Detector{
      if(age<=140&&g>=1.25&&f.catchAt===undefined){
        f.catchAt=t;this.cue('catch')
      }
-     if(f.peak>5.5){this.why(`caught too hard (${f.peak.toFixed(1)} g)`);return this.finish(t,'drop',f.peak)}
+     if(f.peak>(f.name?9:5.5)){this.why(`caught too hard (${f.peak.toFixed(1)} g)`);return this.finish(t,'drop',f.peak)}
 
      if(f.catchAt===undefined){
        if(age>140){this.why(`no catch felt (need a ≥1.55 g bump) spin ${sp(f.angles)}`);this.reset()}
        return
      }
-     if(t-f.catchAt>650||(!f.still&&t-f.catchAt>450)){this.why('did not settle flat & still after catch (up='+(Number.isFinite(up)?up.toFixed(2):'?')+')');return this.finish(t,'drop',f.peak)}
+     if(t-f.catchAt>650||(!f.still&&t-f.catchAt>450)){if(f.name)return this.finish(t,'trick',f.peak,f.name);this.why('did not settle flat & still after catch (up='+(Number.isFinite(up)?up.toFixed(2):'?')+')');return this.finish(t,'drop',f.peak)}
      if(g<.6||g>1.45||raw>160||linear>.9){
        f.still=null
        return
@@ -114,7 +114,7 @@ export class Detector{
      if(up<.55){
        f.still=null
        f.tilt??=t
-       if(t-f.tilt>=40){this.why(`landed tilted, not screen-up (up=${up.toFixed(2)})`);return this.finish(t,'drop',f.peak)}
+       if(t-f.tilt>=40&&(!f.name||up<.2)){this.why(`landed tilted, not screen-up (up=${up.toFixed(2)})`);return this.finish(t,'drop',f.peak)}
        return
      }
      f.tilt=null
@@ -127,6 +127,7 @@ export class Detector{
        return this.finish(t,'air',f.peak,'',f.duration)
      if(f.name)this.why(`spin too messy: ${Math.round(Math.hypot(...f.angles))}° net of ${Math.round(f.travel)}° turned`)
      else this.why(`spin ${sp(f.angles)} is not a trick (need ~180°+ on one axis)`)
+     if(f.name)return this.finish(t,'trick',f.peak,f.name)
      if(f.travel>=110)return this.finish(t,'drop',f.peak)
      this.reset();return
    }

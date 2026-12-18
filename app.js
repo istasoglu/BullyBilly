@@ -89,7 +89,7 @@ let rest,streak=0,lastTrick=-Infinity
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
 function show(value,combo=0){
  clearTimeout(rest)
- const title=!['(:','D:','):','0:','(;'].includes(value)
+ const title=!['(:','D:','):','0:','(;','B)'].includes(value)
  glyph.classList.toggle('trick',title)
  if(title){
    const rows=value.toUpperCase().split(' ')
@@ -109,6 +109,7 @@ function show(value,combo=0){
    face.getAnimations().forEach(a=>a.cancel())
    face.animate([{transform:'scale(.96)',opacity:.15,filter:'blur(3px)'},{transform:'none',opacity:1,filter:'none'}],{duration:380,easing:'cubic-bezier(.3,.7,.3,1)'})
  }
+ glyph.style.transform=value==='B)'?'rotate(180deg)':''
  if(value==='0:')rest=setTimeout(()=>show('(:'),1500)
  else if(value==='(;')rest=setTimeout(()=>show('(:'),900)
  else if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1250:2920)
@@ -140,7 +141,10 @@ function react(k,data={},demo=false){
      memory.total++;memory.combo=Math.max(memory.combo||0,streak)
      memory.book[data.name]=(memory.book[data.name]||0)+1;save()
    }
-   show(data.name,demo?data.combo:streak);speak('trick');return
+   // Landed: an upside-down "B)" first, then the trick's name.
+   const c=demo?data.combo:streak
+   show('B)');speak('trick');buzz(40,220)
+   clearTimeout(rest);rest=setTimeout(()=>show(data.name,c),850);return
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);save()}
