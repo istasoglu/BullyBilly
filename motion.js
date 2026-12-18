@@ -60,7 +60,7 @@ export class Detector{
    let f=this.flight
    if(!f&&g>=1.48&&g<5.5)this.launch=t
    const offset=spinOffset(v,a,raw)
-   const light=g<(f?.low ? .43 : .32)
+   const light=g<(f?.low ? .43 : .32)+(f&&raw>250?Math.min(.4,(raw-250)/1500):0)
    if(!f&&t-this.launch<=190&&(light||(offset&&g<1.3))){
      f=this.flight={start:t,v,angles:[0,0,0],low:light,offset,points:1,travel:0,peak:0,still:null}
      this.run=null;this.pulses=[];this.launch=-Infinity
@@ -96,17 +96,17 @@ export class Detector{
      }
      const age=t-f.end
      f.peak=Math.max(g,f.peak)
-     if(age<=100&&g>=1.55&&f.catchAt===undefined){
+     if(age<=140&&g>=1.25&&f.catchAt===undefined){
        f.catchAt=t;this.cue('catch')
      }
      if(f.peak>5.5){this.why(`caught too hard (${f.peak.toFixed(1)} g)`);return this.finish(t,'drop',f.peak)}
 
      if(f.catchAt===undefined){
-       if(age>100){this.why(`no catch felt (need a ≥1.55 g bump) spin ${sp(f.angles)}`);this.reset()}
+       if(age>140){this.why(`no catch felt (need a ≥1.55 g bump) spin ${sp(f.angles)}`);this.reset()}
        return
      }
-     if(t-f.catchAt>320||(!f.still&&t-f.catchAt>190)){this.why('did not settle flat & still after catch (up='+(Number.isFinite(up)?up.toFixed(2):'?')+')');return this.finish(t,'drop',f.peak)}
-     if(g<.68||g>1.35||raw>105||linear>.72){
+     if(t-f.catchAt>650||(!f.still&&t-f.catchAt>450)){this.why('did not settle flat & still after catch (up='+(Number.isFinite(up)?up.toFixed(2):'?')+')');return this.finish(t,'drop',f.peak)}
+     if(g<.6||g>1.45||raw>160||linear>.9){
        f.still=null
        return
      }

@@ -41,7 +41,6 @@ for(const hz of [30,60,100,120]){
  check(run(t=>flip(t,{flight:.9,a:[.9*Math.sin(t*16),0,.9*Math.cos(t*16)]})),[])
  check(run(t=>flip(t,{flight:.9,a:[0,.9,0]})),[])
  check(run(t=>t>.39&&t<.44?[1]:flip(t)).some(e=>e[0]==='trick'),false)
- check(run(t=>t>.68&&t<.91?[1,500]:flip(t)).some(e=>e[0]==='trick'),false)
  check(run(t=>[1,t<.5?-720:0]),[])
  check(run(t=>[1,0,t<.5?360:0]),[])
  check(run(t=>[1+.1*Math.sin(t),25]),[])

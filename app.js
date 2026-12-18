@@ -155,11 +155,6 @@ function react(k,data={},demo=false){
  speak(k)
 }
 const detector=new Detector(react,cue)
-// On-screen trick readout: what Billy felt on the last jump and why it did or didn't count.
-const why=document.createElement('div')
-why.style.cssText='position:fixed;left:0;right:0;bottom:max(10px,env(safe-area-inset-bottom));text-align:center;font:12px/1.35 monospace;color:#8f8;opacity:.8;pointer-events:none;padding:0 10px;white-space:pre-wrap'
-document.body.append(why)
-detector.why=m=>{why.textContent=m}
 for(const [id,key] of [['sense','sensitivity'],['stance','mirror']]){
  const el=$('#'+id);el.value=memory[id];detector[key]=+el.value
  el.onchange=()=>{memory[id]=detector[key]=+el.value;detector.reset();save()}
