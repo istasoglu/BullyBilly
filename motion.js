@@ -42,10 +42,16 @@ const PUSH_DEAD=.12, PUSH_LEAK=.35, MAX_V0=8
 // Shake babble: syllables on each jolt of a shake, voice loudness from its energy.
 export const BABBLE={ON:.4,SYL_HI:.8,SYL_LO:.4,SYL_GAP:55}
 export class Detector{
- constructor(send,cue=()=>{}){this.send=send;this.cue=cue;this.live=()=>{};this.mirror=1;this.sensitivity=1;this.why=()=>{};this.push=0;this.energy=0;this.gh=[];this.still=0;this.restedAt=-Infinity;this.syls=[];this.shakeHi=false;this.gyro=false;this.reset()}
+ constructor(send,cue=()=>{}){this.send=send;this.cue=cue;this.live=()=>{};this.mirror=1;this.sensitivity=1;this.why=()=>{};this.push=0;this.energy=0;this.gh=[];this.still=0;this.restedAt=-Infinity;this.syls=[];this.shakeHi=false;this.gyro=false;this.upAvg=1;this.flat=null;this.reset()}
  reset(){
    this.last=null;this.run=null;this.until=0;this.pulses=[];this.high=false
-   this.flight=null;this.free=null;this.speed=0;this.air=null;this.settle=null;this.held=false;this.quietUntil=0
+   this.flight=null;this.free=null;this.speed=0;this.air=null;this.settle=null;this.held=false;this.quietUntil=0;this.launched=false;this.thrown=null
+ }
+ // Billy just left the hand: one takeoff per throw. Was the screen up before it?
+ takeoff(){
+   if(this.launched)return
+   this.launched=true;this.flat=this.upAvg>.5
+   this.cue('takeoff',this.flat?'flat':'tilted')
  }
  // A finger on the screen means Billy is in a hand.
  touch(){if(this.flight||this.settle||this.air)this.held=true}
@@ -67,19 +73,23 @@ export class Detector{
    if(lin>BABBLE.SYL_HI&&!this.shakeHi){this.shakeHi=true;if(!this.syls.length||t-this.syls.at(-1)>BABBLE.SYL_GAP){this.syls.push(t);syllable=true}}
    if(lin<BABBLE.SYL_LO)this.shakeHi=false
    this.syls=this.syls.filter(s=>t-s<500)
+   // Which way the screen faced just before a throw (smoothed, so the flick itself barely moves it).
+   if(Number.isFinite(up)&&!this.flight&&!this.air)this.upAvg+=(up-this.upAvg)*(1-Math.exp(-dt/.25))
    this.step(t,dt,g,v,raw,linear,up)
    this.emit(t,raw,syllable)
  }
  // What Billy's voice should be doing right now, every sample.
  emit(t,raw,syllable){
    const a=this.air,f=this.flight
+   // How far Billy has turned this throw, so the screen can turn with him.
+   const turn=f?.sounding?f.angles:null
    if(a){
      const el=Math.max(0,(t-a.t0)/1000)
-     return this.live({mode:'air',h:a.v0*el-4.905*el*el,vz:a.v0-9.81*el,el,v0:a.v0})
+     return this.live({mode:'air',h:a.v0*el-4.905*el*el,vz:a.v0-9.81*el,el,v0:a.v0,turn})
    }
-   if(f?.sounding&&Math.hypot(...f.angles)>.6*f.travel)return this.live({mode:'spin',speed:raw})
-   if(!this.settle&&t>=this.quietUntil&&this.energy>BABBLE.ON&&this.syls.length>=1)return this.live({mode:'babble',energy:this.energy,syllable})
-   this.live({mode:'idle'})
+   if(f?.sounding&&Math.hypot(...f.angles)>.6*f.travel)return this.live({mode:'spin',speed:raw,turn})
+   if(!this.settle&&t>=this.quietUntil&&this.energy>BABBLE.ON&&this.syls.length>=1)return this.live({mode:'babble',energy:this.energy,syllable,turn})
+   this.live({mode:'idle',turn})
  }
  step(t,dt,g,v,raw,linear,up){
    this.last=t
@@ -96,7 +106,7 @@ export class Detector{
    if(g<AIR_LOW){
      this.free??={start:t,spin:0,v0:Math.min(MAX_V0,this.push)}
      this.free.spin+=raw*dt
-     if(!this.air&&t-this.free.start>=20)this.air={t0:this.free.start,v0:this.free.v0}
+     if(!this.air&&t-this.free.start>=20){this.air={t0:this.free.start,v0:this.free.v0};this.takeoff()}
    }else if(this.free){
      const fr=this.free;this.free=null
      if(!this.flight){
@@ -119,7 +129,7 @@ export class Detector{
      f.v=v;f.peak=Math.max(f.peak,g)
      if(g<AIR_LOW)f.low+=dt*1000
      if(!f.sounding&&t-f.start>=30&&(f.low>=40||f.travel>200)&&!f.fromRest){
-       f.sounding=true
+       f.sounding=true;this.takeoff()
        // Tossed (it went light) or flicked hard: follow it as a throw.
        if(!this.air&&(f.low>=40||f.v0>.8))this.air={t0:f.start,v0:f.v0}
      }
@@ -151,6 +161,7 @@ export class Detector{
  // Contact: the spin or the fall just stopped. Stop the voice and start judging.
  land(t,g,up,pending){
    const wasAir=!!this.air||pending.kind!=='none'
+   this.thrown=this.launched?this.flat:null;this.launched=false
    this.air=null;this.free=null
    if(wasAir)this.cue('contact',pending.kind)
    this.settle={...pending,start:t,peak:Math.max(g,...this.gh.map(x=>x[1])),low:0,up}
@@ -183,8 +194,8 @@ export class Detector{
    return false
  }
  finish(t,kind,peak,name='',air=0){
-   const q=this.quietUntil
+   const q=this.quietUntil,flat=this.thrown
    this.reset();this.last=t;this.quietUntil=q;this.until=t+(kind==='shake'?850:kind==='drop'?900:240)
-   this.send(kind,{name,air,peak})
+   this.send(kind,{name,air,peak,flat})
  }
 }

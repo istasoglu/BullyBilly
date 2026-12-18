@@ -25,7 +25,9 @@ function stopSound(){
 }
 // Contact: the throw just ended in a hand or on the floor. Finish the "ooowph".
 function cue(k,kind){
+ if(k==='takeoff'){pip();buzz(10,90);return}
  if(k==='contact'){
+   turnBack()
    if(native){native.postMessage('stop');nativeOn=false}
    else{voicePh();if(kind==='trick'||kind==='air')land()}
    lastCatch=performance.now();buzz(25,160);return
@@ -137,8 +139,10 @@ function drive(s){
    // The iOS shell plays its own sound; it can only start and stop a loop.
    const on=s.mode==='air'||s.mode==='spin'
    if(on!==nativeOn){nativeOn=on;native.postMessage(on?'loop':'stop')}
+   if(s.turn)turnFace(s.turn);else turnBack()
    return
  }
+ if(s.turn)turnFace(s.turn);else turnBack()
  if(!audio)return
  if(s.mode==='air'){if(glyph.textContent!=='0:'&&!glyph.classList.contains('trick'))show('0:');voiceAir(s.vz)}
  else if(s.mode==='spin')voiceSpin(s.speed)
@@ -199,6 +203,17 @@ function land(){
  o.frequency.setValueAtTime(150*v,now);o.frequency.exponentialRampToValueAtTime(55,now+.09)
  g.gain.setValueAtTime(.7,now);g.gain.exponentialRampToValueAtTime(.001,now+.11)
  o.connect(g).connect(audio.destination);o.start(now);o.stop(now+.12)
+}
+// Takeoff: a short rising pip the moment Billy leaves the hand (made here, in code).
+function pip(){
+ if(!audio||memory.mute||document.hidden)return
+ const t=audio.currentTime
+ for(const [type,f0,f1,gain] of [['triangle',640,980,.22],['sine',1280,1960,.06]]){
+   const o=audio.createOscillator(),g=audio.createGain()
+   o.type=type;o.frequency.setValueAtTime(f0,t);o.frequency.exponentialRampToValueAtTime(f1,t+.035)
+   g.gain.setValueAtTime(.001,t);g.gain.exponentialRampToValueAtTime(gain,t+.003);g.gain.exponentialRampToValueAtTime(.001,t+.06)
+   o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.07)
+ }
 }
 function ouww(){
  if(!audio||memory.mute||document.hidden)return
@@ -277,17 +292,17 @@ function react(k,data={},demo=false){
    const r=demo?{gain:catalog.find(t=>t.name===data.name)?.points??100,mult:data.combo||1,combo:data.combo||1,score:0,isNew:false,done:[],records:[]}:game.land(data.name,data.angles)
    streak=r.combo
    if(demo)land();speak('trick');sting(r.combo);buzz(40,220)
-   show(data.name,r.combo);burst(r.isNew?90:40+r.combo*8)
+   show('B)');stamp(data.name,r.isNew?'gold':'');burst(r.isNew?90:40+r.combo*8)
    pop('+'+r.gain+(r.mult>1?'  ×'+r.mult:''))
    const notes=[]
-   if(r.isNew)notes.push('NEW TRICK')
+   if(r.isNew)notes.push('NEW TRICK UNLOCKED')
    for(const q of r.done)notes.push('✓ '+q.text)
    if(r.bonus)notes.push('ALL QUESTS · +600')
    if(r.levelUp)notes.push('LEVEL '+r.levelUp+(r.color?' · '+r.color[0].toUpperCase()+' UNLOCKED':''))
    notes.push(...r.records)
    toast(notes,r.levelUp||r.bonus)
    hud()
-   clearTimeout(rest);rest=setTimeout(()=>{show('B)');clearTimeout(rest);rest=setTimeout(()=>show('(:'),1300)},1600);return
+   clearTimeout(rest);rest=setTimeout(()=>show('(:'),1900);return
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);const r=game.air(data.air);pop('AIR +'+r.gain);toast(r.done.map(q=>'✓ '+q.text));hud()}
@@ -298,10 +313,15 @@ function react(k,data={},demo=false){
    const banked=demo?null:game.fail()
    if(banked)toast(['BANKED '+banked.score+' · ×'+banked.n])
    streak=0;hud()
-   clearTimeout(rest);rest=setTimeout(()=>show(k==='shake'?'0:':'D:'),k==='shake'?0:500)
+   if(k==='drop'){
+     show('D:');stamp('FAIL','fail');shakeScreen()
+     buzz(70,255);setTimeout(()=>buzz(110,255),150)
+     // The throw didn't start screen up: say how to start.
+     if(data.flat===false)setTimeout(()=>toast(['START SCREEN UP, THEN THROW']),700)
+   }else{clearTimeout(rest);rest=setTimeout(()=>show(k==='shake'?'0:':'D:'),k==='shake'?0:500)}
    if(k==='shake'&&demo){let n=0;simulate(1.3,t=>drive({mode:'babble',energy:1.2+.3*Math.sin(t*9),syllable:Math.floor(t*9)>n&&(n=Math.floor(t*9),true)}),voiceOff)}
  }
- if(k!=='trick')buzz(k==='drop'?90:50,k==='drop'?255:170)
+ if(k!=='trick'&&k!=='drop')buzz(50,170)
  // The shake voice is live (see drive): no canned clip on top of it.
  if(k==='shake')return
  speak(k)
@@ -324,6 +344,49 @@ function tick(){
  $('#bar').style.transform=`scaleX(${left})`;$('#combo').style.opacity=left>0&&game.combo?.n>1?1:0
  if(game.combo?.n>1)$('#combo b').textContent='×'+game.combo.n+'  '+game.combo.score
  if(parts.length||left>0)requestAnimationFrame(tick);else{fxOn=false;fc.clearRect(0,0,innerWidth,innerHeight)}
+}
+// ---- the stamp: the trick name slams in huge, holds, then zooms away ----
+let stamped
+function stamp(text,style=''){
+ stamped?.remove()
+ const el=document.createElement('div');el.className='stamp '+style;stamped=el
+ const words=text.toUpperCase().split(' ')
+ // Two lines at most: "DOUBLE 360" / "KICKFLIP".
+ const rows=words.length>2?[words.slice(0,-1).join(' '),words.at(-1)]:words
+ const longest=Math.max(...rows.map(r=>r.length))
+ el.style.fontSize=`min(${Math.round(92/(longest*.52))}vw,${Math.round(58/rows.length)}dvh,220px)`
+ for(const r of rows){const line=document.createElement('span');line.textContent=r;el.append(line)}
+ document.querySelector('main').append(el)
+ face.classList.add('stamped')
+ const at=s=>`translate(-50%,-50%) rotate(-7deg) scale(${s})`
+ const a=el.animate(reduce.matches?[{opacity:0},{opacity:1,offset:.08},{opacity:1,offset:.9},{opacity:0}]:[
+   {transform:at(1.9),opacity:0},{transform:at(.93),opacity:1,offset:.06},{transform:at(1.04),offset:.1},
+   {transform:at(1),offset:.14},{transform:at(1),opacity:1,offset:.88},{transform:at(1.6),opacity:0}],
+   {duration:1700,easing:'linear',fill:'forwards'})
+ a.onfinish=()=>{el.remove();if(stamped===el){stamped=null;face.classList.remove('stamped')}}
+}
+function shakeScreen(){
+ if(reduce.matches)return
+ document.querySelector('main').animate([0,-14,12,-9,7,-4,2,0].map((x,i)=>({transform:`translate(${x}px,${i%2?-x/2:x/3}px)`})),{duration:320,easing:'linear'})
+ const f=document.createElement('div');f.className='flash';document.body.append(f)
+ f.animate([{opacity:.45},{opacity:0}],{duration:380,easing:'ease-out'}).onfinish=()=>f.remove()
+}
+// ---- Billy turns on screen with the phone while it's in the air ----
+let turning=false
+function turnFace(a){
+ if(reduce.matches)return
+ const [x,y,z]=a,rad=Math.PI/180
+ if(!turning){turning=true;glyph.getAnimations().forEach(k=>k.cancel());glyph.classList.add('turning')}
+ glyph.style.transform=`perspective(900px) rotateZ(${-z}deg) rotateX(${-x}deg) rotateY(${y}deg)`
+ // Upside down: you're looking at the back of Billy's head.
+ face.classList.toggle('back',Math.cos(x*rad)*Math.cos(y*rad)<0)
+}
+function turnBack(){
+ if(!turning)return
+ turning=false
+ const from=glyph.style.transform;glyph.style.transform=''
+ face.classList.remove('back')
+ glyph.animate([{transform:from},{transform:'none'}],{duration:160,easing:'ease-out'}).onfinish=()=>glyph.classList.remove('turning')
 }
 function pop(text){
  const el=document.createElement('div');el.className='pop';el.textContent=text;document.body.append(el)
