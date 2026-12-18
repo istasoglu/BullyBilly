@@ -57,6 +57,9 @@ for(const hz of [30,60,100,120]){
  // Thrown up: a push, then 0.6 s in the air, then caught.
  const states=[]
  run(t=>t<.3?hand(t):t<.45?[2.6]:t<1.05?[.05]:hand(t),2,{live:s=>states.push(s)})
+ // The voice starts within a couple of samples of leaving the hand.
+ assert.ok(states.findIndex(s=>s.mode==='air')/hz<=.45+.02+2/hz,'air voice starts fast '+states.findIndex(s=>s.mode==='air')/hz)
+ cases++
  const air=states.filter(s=>s.mode==='air')
  assert.ok(air.length>=hz*.45,'air voice runs the whole flight '+hz)
  const top=Math.max(...air.map(s=>s.h))
@@ -69,6 +72,9 @@ for(const hz of [30,60,100,120]){
  const shake=[]
  run(t=>t<.3||t>1.5?hand(t):[1+1.4*Math.abs(Math.sin(t*Math.PI*6)),20,0,0,1,1.4*Math.abs(Math.sin(t*Math.PI*6))],2,{live:s=>shake.push(s)})
  const babble=shake.filter(s=>s.mode==='babble')
+ // First syllable on the first jolt, not after a wind-up.
+ assert.ok(shake.findIndex(s=>s.mode==='babble'&&s.syllable)/hz<=.3+.1+1/hz,'babble starts on the first jolt '+shake.findIndex(s=>s.mode==='babble')/hz)
+ cases++
  assert.ok(babble.length>=hz*.8,'babbles while shaking '+babble.length)
  assert.ok(babble.filter(s=>s.syllable).length>=5,'syllables follow the shake '+babble.filter(s=>s.syllable).length)
  assert.ok(shake.slice(-Math.round(hz*.35)).every(s=>s.mode!=='babble'),'stops when the shake stops')

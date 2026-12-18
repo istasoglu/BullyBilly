@@ -12,3 +12,9 @@ Bump 03
 Air 08
 Drop 10
 Trick 06
+
+Live voice technique
+The always-running voice steered straight from the motion sensor, with a short
+echo, follows the approach of lightsaber.js by aike (MIT License, Copyright (C) 2015 aike)
+https://github.com/aike/lightsaber.js
+The air scream and the shake babble are slices of the Billy clips above.
