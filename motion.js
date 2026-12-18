@@ -73,6 +73,8 @@ export class Detector{
      if(!done&&t-f.start<MAX_SPIN)return
      const name=trick(f.angles,this.mirror),net=Math.hypot(...f.angles)
      this.why(`spin ${sp(f.angles)} net ${Math.round(net)} of ${Math.round(f.travel)} → ${name||'-'}`)
+     // Landed screen-down: that's a fail, whatever the spin was.
+     if(name&&Number.isFinite(up)&&up<-.35){if(f.sounding){f.sounding=false;this.cue('stop')}this.why('landed face down');return this.finish(t,'drop',f.peak)}
      if(name&&net>=.55*f.travel&&f.travel<2*360*7){
        if(f.sounding){f.sounding=false;this.cue('catch')}
        return this.finish(t,'trick',f.peak,name)

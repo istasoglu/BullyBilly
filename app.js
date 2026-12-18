@@ -110,23 +110,22 @@ function show(value,combo=0){
  if(title){
    const rows=value.toUpperCase().split(' ')
    if(rows.length>2)rows.splice(0,rows.length-1,rows.slice(0,-1).join(' '))
-   const height=combo>1?56:72
+   const height=combo>1?70:86
    glyph.replaceChildren(...rows.map(word=>{
      const span=document.createElement('span')
      span.textContent=word
-     span.style.fontSize='min('+Math.min(135/word.length,39)+'vw,'+height/rows.length+'dvh)'
+     span.style.fontSize='min('+Math.min(158/word.length,44)+'vw,'+height/rows.length+'dvh)'
      return span
    }))
    if(combo>1){
      const count=document.createElement('b');count.textContent='×'+combo;glyph.append(count)
    }
- }else glyph.textContent=value
+ }else if(value==='B)'){const b=document.createElement('span');b.textContent='B)';b.style.cssText='display:inline-block;transform:rotate(180deg)';glyph.replaceChildren(b)}else glyph.textContent=value
  if(!reduce.matches){
    face.getAnimations().forEach(a=>a.cancel())
    face.animate([{transform:'scale(.96)',opacity:.15,filter:'blur(3px)'},{transform:'none',opacity:1,filter:'none'}],{duration:650,easing:'cubic-bezier(.3,.7,.3,1)'})
  }
- glyph.style.transform=value==='B)'?'rotate(180deg)':''
- if(value==='0:')rest=setTimeout(()=>show('(:'),2000)
+  if(value==='0:')rest=setTimeout(()=>show('(:'),2000)
  else if(value==='(;')rest=setTimeout(()=>show('(:'),1400)
  else if(value!=='(:')rest=setTimeout(()=>show('(:'),title?1750:3400)
  idle()
@@ -169,7 +168,7 @@ function react(k,data={},demo=false){
    // Landed: an upside-down "B)" first, then the trick's name.
    const c=demo?data.combo:streak
    speak('trick');sting(streak||1);buzz(40,220)
-   clearTimeout(rest);rest=setTimeout(()=>{show('B)');rest=setTimeout(()=>show(data.name,c),1100)},500);return
+   show(data.name,c);clearTimeout(rest);rest=setTimeout(()=>{show('B)');clearTimeout(rest);rest=setTimeout(()=>show('(:'),1300)},1600);return
  }
  if(k==='air'){
    if(!demo){memory.best=Math.max(memory.best,data.air);save()}

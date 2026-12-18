@@ -7,7 +7,7 @@ check(trick([0,360,0],-1),'Kickflip')
 for(const hz of [30,60,100,120]){
  function run(signal,secs=2.4){
    const events=[],d=new Detector((k,v)=>events.push([k,v.name,!!v.air]))
-   for(let i=0;i<secs*hz;i++){const [g,y=0,z=0,x=0]=signal(i/hz);d.sample(1000*i/hz,g,[x,y,z],0,1)}
+   for(let i=0;i<secs*hz;i++){const [g,y=0,z=0,x=0,up=1]=signal(i/hz);d.sample(1000*i/hz,g,[x,y,z],0,up)}
    return events.map(e=>e.slice(0,2))
  }
  // spin of `deg` over `len` s with g during spin (centripetal can be > 1)
@@ -26,5 +26,6 @@ for(const hz of [30,60,100,120]){
  // wobble back and forth (net ~0) is not a trick
  check(run(t=>t<.2||t>1?[1]:[1.2,900*Math.sin((t-.2)*Math.PI*5)]),[])
  check(run(t=>[1]),[])
+ check(run(t=>t<.2?[1]:t<.6?[1.4,-900]:[1,0,0,0,-1]),[['drop','']])
 }
 console.log(cases+' motion checks passed')
