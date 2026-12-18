@@ -83,9 +83,11 @@ function voiceSet(f,[a,b],level,{vib=0,breath=0,tc=.03}={}){
  clearTimeout(v.timer);if(level)v.timer=setTimeout(voiceOff,260)
 }
 function voiceOff(){if(vox)voiceSet(vox.osc.frequency.value,VOWEL.u,0)}
-// Height (m above the release point) sets the pitch: about an octave per 45 cm.
+// Speed sets the pitch: the faster the phone moves, the higher Billy screams,
+// about an octave for every 2.5 m/s. So a throw starts high, dips as it slows at
+// the top, and climbs again as it falls faster.
 function voiceAir(h,vz,el){
- const f=clamp(250*2**(h/.45),85,1100)
+ const f=clamp(220*2**(Math.abs(vz)/2.5),85,1100)
  let vowel,level=.5+.3*clamp(Math.abs(vz)/4,0,1),vib=20,breath=0
  if(vz>0){
    // "w-oooo" opening up as it nears the top
