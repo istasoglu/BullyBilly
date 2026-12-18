@@ -23,8 +23,8 @@ function stopSound(){
 // The fly loop plays only while Billy is airborne and is cut the instant he is caught.
 function cue(k){
  if(k==='stop'||k==='cancel')return stopSound()
- if(k==='catch'){stopSound();lastCatch=performance.now();speak('ouch');buzz(35,200);return}
- speak('fly',true)
+ if(k==='catch'){stopSound();lastCatch=performance.now();land();buzz(35,200);return}
+ speak('fly',true,{rate:.88+Math.random()*.24})
  clearTimeout(watchdog);watchdog=setTimeout(stopSound,1300)
 }
 function unlock(){
@@ -58,9 +58,31 @@ async function speak(k,loop=false,{gain,rate=1}={}){
  bus=audio.createGain();bus.gain.value=gain??(k==="tap"?.52:1);bus.connect(audio.destination)
  const source=audio.createBufferSource()
  playing=source;source.loop=loop
- source.buffer=buffer;source.playbackRate.value=rate
+ source.buffer=buffer;source.playbackRate.value=rate*(loop?1:.95+Math.random()*.1)
  source.connect(bus)
  source.start()
+}
+// Synth helpers: a short board-landing clack and a rattly shake.
+function noise(at,length,{freq=1800,q=.9,gain=.5,type='bandpass'}={}){
+ const buffer=audio.createBuffer(1,Math.ceil(audio.sampleRate*length),audio.sampleRate),d=buffer.getChannelData(0)
+ for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.pow(1-i/d.length,3)
+ const src=audio.createBufferSource(),f=audio.createBiquadFilter(),g=audio.createGain()
+ src.buffer=buffer;f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.value=gain
+ src.connect(f).connect(g).connect(audio.destination);src.start(at)
+}
+function land(){
+ if(!audio||memory.mute||document.hidden)return
+ const now=audio.currentTime,v=.9+Math.random()*.2
+ noise(now,.05,{freq:2400*v,q:1.4,gain:.9})
+ const o=audio.createOscillator(),g=audio.createGain()
+ o.frequency.setValueAtTime(150*v,now);o.frequency.exponentialRampToValueAtTime(55,now+.09)
+ g.gain.setValueAtTime(.7,now);g.gain.exponentialRampToValueAtTime(.001,now+.11)
+ o.connect(g).connect(audio.destination);o.start(now);o.stop(now+.12)
+}
+function rattle(){
+ if(!audio||memory.mute||document.hidden)return
+ let t=audio.currentTime
+ for(let i=0;i<9;i++){noise(t,.03,{freq:3000+Math.random()*2500,q:3,gain:.55*(1-i/12)});t+=.035+Math.random()*.03}
 }
 let rest,streak=0,lastTrick=-Infinity
 const reduce=matchMedia('(prefers-reduced-motion: reduce)')
@@ -117,6 +139,7 @@ function react(k,data={},demo=false){
    show('D:')
  }
  if(k!=='trick')buzz(k==='drop'?90:50,k==='drop'?255:170)
+ if(k==='shake'){stopSound();rattle();return}
  speak(k)
 }
 const detector=new Detector(react,cue)
@@ -143,7 +166,7 @@ function onMotion(e){
  if(t-lastSample>1500)state(r?.alpha==null?'Accel only':'● Motion', 'Keep hold of your phone. Use rehearsal for airborne moves.')
  lastSample=t
  if(pull)return
- if(start){if(t-touchAt<140)jolt=Math.max(jolt,Math.abs(g-1));return}
+ if(start){trackG(g,t);if(!detector.flight)return}else trackG(g,t)
  if(panel.open){if(t-meterAt<200)return;meterAt=t;$('#meter').textContent=g.toFixed(2)+' g   /   '+Math.round(Math.hypot(...v))+'°/s';return}
  const l=e.acceleration
  detector.sample(t,g,v,l?.x==null?0:Math.hypot(l.x,l.y,l.z)/9.80665,t-orientationAt<70?up:(apple?-1:1)*a.z/9.80665,
@@ -155,7 +178,7 @@ if(native){
    if(document.hidden||pull||panel.open)return
    const g=Math.hypot(x,y,z)
    lastSample=performance.now()
-   if(start){if(lastSample-touchAt<140)jolt=Math.max(jolt,Math.abs(g-1));return}
+   if(start){trackG(g,lastSample);if(!detector.flight)return}else trackG(g,lastSample)
    detector.sample(t,g,[rx,ry,rz],Math.hypot(x-gx,y-gy,z-gz),-gz,[x,y,z])
  }
  window.billyForce=()=>{if(start&&!pull)hardPress()}
@@ -201,9 +224,11 @@ function volume(){
 volume()
 $('#sound').onclick=()=>{unlock();memory.mute=!memory.mute;volume();save();if(memory.mute)stopSound();else speak('poke')}
 $('#testSound').onclick=()=>{unlock();memory.mute=false;save();volume();speak('hello')}
-let start,pull,frame,touchAt=0,pressed=false,jolt=0,touchTimer,rubbed=0,lastPoint
-// How hard a touch is: real pressure where the screen reports it, else contact
-// size, else the jolt the accelerometer feels when a finger hits the glass.
+let start,pull,frame,touchAt=0,pressed=false,jolt=0,touchTimer,rubbed=0,lastPoint,baseG=1
+const WINDOW=95
+// How hard a touch is: real force/pressure where the screen reports it (3D Touch,
+// some Androids), else contact size, else the jolt the accelerometer feels when
+// a finger hits the glass compared with the reading just before the touch.
 let touchInfo={pressure:0,size:0}
 function readTouch(e){
  const p=e.pressure
@@ -211,10 +236,24 @@ function readTouch(e){
  const size=Math.max(e.width||0,e.height||0)
  if(size>1)touchInfo.size=Math.max(touchInfo.size,size)
 }
+face.addEventListener('touchstart',e=>{
+ for(const t of e.touches){
+   if(t.force>0&&t.force<1)touchInfo.pressure=Math.max(touchInfo.pressure,t.force)
+   const r=Math.max(t.radiusX||0,t.radiusY||0)*2
+   if(r>1)touchInfo.size=Math.max(touchInfo.size,r)
+ }
+},{passive:true})
+face.addEventListener('touchforcechange',e=>{
+ for(const t of e.touches)if(t.force>0)touchInfo.pressure=Math.max(touchInfo.pressure,t.force)
+},{passive:true})
+function trackG(g,t){
+ if(start&&t-touchAt<WINDOW+40)jolt=Math.max(jolt,Math.abs(g-baseG))
+ else baseG+=(g-baseG)*.2
+}
 function strength(){
  const fromPressure=touchInfo.pressure?(touchInfo.pressure-.15)/.6:0
  const fromSize=touchInfo.size?(touchInfo.size-18)/40:0
- const fromJolt=(jolt-.08)/.9
+ const fromJolt=(jolt-.04)/.55
  return Math.max(0,Math.min(1,Math.max(fromPressure,fromSize,fromJolt)))
 }
 function hardPress(){
@@ -225,7 +264,7 @@ function touchLanded(){
  if(!start||pull||pressed)return
  const s=strength()
  if(s>=.8)return hardPress()
- speak('tap',false,{gain:.18+.7*s,rate:1.25-.4*s})
+ speak('tap',false,{gain:.15+.75*s,rate:1.3-.45*s})
  buzz(8+22*s,40+180*s)
 }
 function rub(){
@@ -239,58 +278,84 @@ function rub(){
  osc.start(now);osc.stop(now+.055)
 }
 
-// Corner wire: a rainbow cord from the top-left corner to the "bully billy" tag.
-// It follows the finger closely but never stretches past MAX; vibration grows
-// with the stretch, and holding at full stretch for one second opens settings.
-const wire=$('#wire'),ribbon=[...document.querySelectorAll('#ribbon path')],block=$('#block'),tag=$('#tag'),tagBox=$('#tagBox')
-const ANCHOR=[18,12],REST=[86,28],HOLD=1000
-const maxReach=()=>Math.min(innerWidth,innerHeight)*.42+Math.hypot(REST[0]-ANCHOR[0],REST[1]-ANCHOR[1])
-function draw(x,y,ratio,sag=0){
- const [ax,ay]=ANCHOR,dx=x-ax,dy=y-ay,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d
- const out=ratio>.01||sag
- block.toggleAttribute('hidden',!out);tagBox.style.opacity=out?1:0
+// Corner wire: "bully billy" is a jagged piece ripped out of the monitor in the
+// top-right corner. Pulling it leaves a jagged hole behind; a rainbow cable runs
+// from outside the screen, through the hole, to the piece. The reach first stops
+// a little short, then gives to its full length. Holding the wire for one second
+// (counted from the moment you grab it) fades the text red to grey; at full
+// stretch after that, settings open.
+const wire=$('#wire'),ribbon=[...document.querySelectorAll('#ribbon path')],hole=$('#hole'),tag=$('#tag'),tagText=$('#tag text'),tagEdge=$('#tagEdge')
+const HOLD=1000,W=124,H=38
+const rest=()=>[innerWidth-74,30]
+// One jagged outline, used for both the piece and the hole it came from.
+const shard=(()=>{
+ let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
+ const pts=[],jag=(x,y)=>pts.push([x+(rnd()-.5)*7,y+(rnd()-.5)*7])
+ for(let x=-W/2;x<W/2;x+=9)jag(x,-H/2)
+ for(let y=-H/2;y<H/2;y+=8)jag(W/2,y)
+ for(let x=W/2;x>-W/2;x-=9)jag(x,H/2)
+ for(let y=H/2;y>-H/2;y-=8)jag(-W/2,y)
+ return 'M'+pts.map(p=>p.map(n=>n.toFixed(1)).join(' ')).join('L')+'Z'
+})()
+hole.setAttribute('d',shard);tagEdge.setAttribute('d',shard)
+const base=()=>Math.min(innerWidth,innerHeight)*.42
+function draw(x,y,ratio,sag=0,fade=0){
+ const [rx,ry]=rest(),out=ratio>.01||Math.abs(sag)>.5
+ hole.setAttribute('transform',`translate(${rx} ${ry})`)
+ hole.toggleAttribute('hidden',!out)
+ // The cable enters from beyond the top-right edge, passes the hole, then hangs to the piece.
+ const sx=innerWidth+60,sy=-60,dx=x-rx,dy=y-ry,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d
  ribbon.forEach((path,i)=>{
    path.toggleAttribute('hidden',!out)
-   const o=(i-1.5)*6.5,mx=(ax+x)/2+nx*sag,my=(ay+y)/2+ny*sag
-   path.setAttribute('d',`M${ax+nx*o} ${ay+ny*o} Q${mx+nx*o} ${my+ny*o} ${x+nx*o} ${y+ny*o}`)
+   const o=(i-1.5)*5.5,mx=(rx+x)/2+nx*sag,my=(ry+y)/2+ny*sag+(1-ratio)*18
+   path.setAttribute('d',`M${sx+o} ${sy+o} L${rx+o*.7} ${ry+o*.7} Q${mx+nx*o} ${my+ny*o} ${x+nx*o} ${y+ny*o}`)
  })
- const angle=Math.atan2(dy,dx)*180/Math.PI*Math.min(1,ratio*4)
- tag.setAttribute('transform',`translate(${x} ${y}) rotate(${angle})`)
+ const angle=Math.atan2(dy,dx)*180/Math.PI,tilt=(angle>90?angle-180:angle<-90?angle+180:angle)*Math.min(1,ratio*4)
+ tag.setAttribute('transform',`translate(${x} ${y}) rotate(${tilt})`)
+ const c=[[238,28,36],[127,127,127]],m=i=>Math.round(c[0][i]+(c[1][i]-c[0][i])*fade)
+ tagText.style.fill=`rgb(${m(0)},${m(1)},${m(2)})`
+ tagEdge.style.opacity=out?1:0
 }
-draw(...REST,0)
+draw(...rest(),0)
+addEventListener('resize',()=>{if(!pull)draw(...rest(),0)})
 function stretch(e){
- const [ax,ay]=ANCHOR
+ const [rx,ry]=rest(),now=performance.now()
  let x=e.clientX-pull.grab[0],y=e.clientY-pull.grab[1]
- const d=Math.hypot(x-ax,y-ay),max=maxReach(),restD=Math.hypot(REST[0]-ax,REST[1]-ay)
- if(d>max){x=ax+(x-ax)*max/d;y=ay+(y-ay)*max/d}
- const ratio=Math.max(0,Math.min(1,(Math.min(d,max)-restD)/(max-restD)))
+ const full=base()
+ // First stop a little short; once that is reached, give to full length.
+ if(pull.gaveAt==null&&Math.hypot(x-rx,y-ry)>=full*.86)pull.gaveAt=now
+ const give=pull.gaveAt==null?0:Math.min(1,(now-pull.gaveAt)/180)
+ const cap=full*(.86+.14*give)
+ const d=Math.hypot(x-rx,y-ry)
+ if(d>cap){x=rx+(x-rx)*cap/d;y=ry+(y-ry)*cap/d}
+ const ratio=Math.min(1,Math.min(d,cap)/full)
  const step=Math.floor(ratio*12)
  if(step>pull.step)wireTick()
- pull.step=step;pull.ratio=ratio;pull.at=[x,y]
+ pull.step=step;pull.ratio=ratio;pull.at=[x,y];pull.last=e
  if(ratio>.12&&!pull.sad){pull.sad=true;clearTimeout(rest);glyph.classList.remove('trick');glyph.textContent='):'}
- if(ratio>=.995)pull.maxAt??=performance.now();else pull.maxAt=null
- draw(x,y,ratio)
+ draw(x,y,ratio,0,pull.fade)
 }
-function pullBuzz(){
+function pullTick(){
  if(!pull)return
  const r=pull.ratio||0
+ pull.fade=Math.min(1,(performance.now()-pull.started)/HOLD)
+ if(pull.gaveAt!=null&&pull.ratio<1&&pull.last)stretch(pull.last)
+ else draw(...pull.at,r,0,pull.fade)
  if(r>.02)buzz(android?48:8+30*r,12+243*Math.pow(r,1.4))
- if(pull.maxAt!=null&&performance.now()-pull.maxAt>=HOLD){
-   pressed=true;buzz(140,255);release(false);menu()
- }
+ if(pull.fade>=1&&r>=.99){pressed=true;buzz(140,255);release();menu()}
 }
-function release(open){
+function release(){
  if(!pull)return
  clearInterval(pull.timer)
- const [x,y]=pull.at,p=pull.ratio
+ const [x,y]=pull.at,p=pull.ratio,fade=pull.fade
  pull=null
  show('(:')
  const then=performance.now()
  function bounce(now){
-   const t=Math.max(0,(now-then)/600)
-   if(t>=1||reduce.matches)return draw(...REST,0)
+   const t=Math.max(0,(now-then)/600),[rx,ry]=rest()
+   if(t>=1||reduce.matches)return draw(rx,ry,0)
    const f=Math.exp(-6*t)*Math.cos(12*t)
-   draw(REST[0]+(x-REST[0])*f,REST[1]+(y-REST[1])*f,Math.max(0,p*Math.abs(f)),40*Math.sin(18*t)*Math.exp(-5*t))
+   draw(rx+(x-rx)*f,ry+(y-ry)*f,Math.max(0,p*Math.abs(f)),40*Math.sin(18*t)*Math.exp(-5*t),fade*(1-t))
    frame=requestAnimationFrame(bounce)
  }
  frame=requestAnimationFrame(bounce)
@@ -298,18 +363,19 @@ function release(open){
 face.onpointerdown=e=>{
  if(!e.isPrimary)return
  const catching=detector.flight?.sounding
- detector.reset()
+ if(!detector.flight)detector.reset()
  touchAt=performance.now();pressed=!!catching;jolt=0;rubbed=0;touchInfo={pressure:0,size:0}
  if(catching)cue('catch')
  start=[e.clientX,e.clientY];lastPoint=start;face.setPointerCapture(e.pointerId)
- if(e.clientX<170&&e.clientY<75){
+ const [rx,ry]=rest()
+ if(Math.abs(e.clientX-rx)<W/2+22&&e.clientY<ry+H/2+22){
    cancelAnimationFrame(frame);unlock()
-   pull={grab:[e.clientX-REST[0],e.clientY-REST[1]],step:0,ratio:0,at:REST,maxAt:null}
-   pull.timer=setInterval(pullBuzz,50)
+   pull={grab:[e.clientX-rx,e.clientY-ry],step:0,ratio:0,at:[rx,ry],started:performance.now(),fade:0,gaveAt:null}
+   pull.timer=setInterval(pullTick,50)
    stretch(e)
  }else if(!pressed){
    unlock();readTouch(e)
-   clearTimeout(touchTimer);touchTimer=setTimeout(touchLanded,75)
+   clearTimeout(touchTimer);touchTimer=setTimeout(touchLanded,WINDOW)
  }
 }
 face.onpointermove=e=>{
@@ -317,21 +383,21 @@ face.onpointermove=e=>{
  if(pull)return stretch(e)
  if(!start)return
  readTouch(e)
- if(performance.now()-touchAt<75)return
+ if(performance.now()-touchAt<WINDOW)return
  rubbed+=Math.hypot(e.clientX-lastPoint[0],e.clientY-lastPoint[1]);lastPoint=[e.clientX,e.clientY]
  if(rubbed>60){rubbed=0;rub();buzz(6,30)}
  if(strength()>=.9)hardPress()
 }
 face.onpointercancel=face.onlostpointercapture=e=>{
  if(!e.isPrimary)return
- start=null;if(pull)release(true)
+ start=null;if(pull)release()
 }
 face.onpointerup=e=>{
  if(!e.isPrimary||!start)return
  const distance=Math.hypot(e.clientX-start[0],e.clientY-start[1])
- if(!pull&&performance.now()-touchAt<75){clearTimeout(touchTimer);touchLanded()}
+ if(!pull&&performance.now()-touchAt<WINDOW){clearTimeout(touchTimer);touchLanded()}
  start=null
- if(pull){release(true);return}
+ if(pull){release();return}
  if(!activated)return wake()
  if(!pressed&&distance>25)react('pet')
  else if(!pressed&&performance.now()-touchAt>420)react('poke')

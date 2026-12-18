@@ -2,7 +2,7 @@ import {Detector,trick} from './motion.js'
 import assert from 'node:assert/strict'
 let cases=0
 function check(value,expected){assert.deepEqual(value,expected);cases++}
-for(const [x,y,z,label] of [[0,360,0,'Heelflip'],[0,-360,0,'Kickflip'],[0,-360,-360,'Tre Flip'],[0,360,360,'Laser Flip'],[0,-360,180,'Hardflip'],[360,0,0,'Impossible'],[0,-720,0,'Double Kickflip'],[0,0,180,'Shuvit'],[0,0,-360,'360 Shuvit'],[0,180,0,''],[0,0,0,'']])check(trick([x,y,z]),label)
+for(const [x,y,z,label] of [[0,360,0,'Heelflip'],[0,-360,0,'Kickflip'],[0,-360,-360,'Tre Flip'],[0,360,360,'Laser Flip'],[0,-360,180,'Hardflip'],[360,0,0,'Heelflip'],[0,-720,0,'Double Kickflip'],[0,0,180,'Shuvit'],[0,0,-360,'360 Shuvit'],[0,180,0,''],[0,0,0,'']])check(trick([x,y,z]),label)
 check(trick([0,360,0],-1),'Kickflip')
 for(const hz of [30,60,100,120]){
  function run(signal){

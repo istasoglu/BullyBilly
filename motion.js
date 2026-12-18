@@ -4,7 +4,9 @@
 export function axes(r){
  return [r?.alpha||0,r?.beta||0,r?.gamma||0]
 }
+// Any roll about a horizontal axis counts as a flip, however the phone is held.
 export function trick([x,y,z],mirror=1){
+ if(Math.abs(x)>Math.abs(y))[x,y]=[y,x]
  const n=Math.round(Math.abs(y)/360), s=Math.round(Math.abs(z)/180), h=y*mirror>0
  const f=h?'Heelflip':'Kickflip', front=z*mirror>0
  const multi=k=>['','','Double ','Triple ','Quad '][k]??k+'× '
@@ -106,7 +108,7 @@ export class Detector{
        return
      }
      if(!Number.isFinite(up)){f.still=null;return}
-     if(up<.66){
+     if(up<.55){
        f.still=null
        f.tilt??=t
        if(t-f.tilt>=40)return this.finish(t,'drop',f.peak)
@@ -115,7 +117,7 @@ export class Detector{
      f.tilt=null
      f.still??=t
      if(t-f.still<SETTLE)return
-     if(f.name&&Math.hypot(...f.angles)>=.78*f.travel)
+     if(f.name&&Math.hypot(...f.angles)>=.65*f.travel)
        return this.finish(t,'trick',f.peak,f.name)
      if(!f.name&&f.travel<110&&f.duration>=450)
        return this.finish(t,'air',f.peak,'',f.duration)
