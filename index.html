@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang=en><head>
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name=theme-color content="#000000"><meta name=apple-mobile-web-app-capable content=yes>
+<title>Pip</title><link rel=manifest href=manifest.webmanifest><link rel=apple-touch-icon href=icon.png><link rel=icon href=icon.png>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:root{color-scheme:dark;--g:#60ff8a;--dim:#92a39a;font:15px ui-monospace,Menlo,monospace;background:#000;color:var(--g)}
+body{margin:0;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
+main{height:100vh;height:100dvh;position:relative;overflow:hidden;max-width:680px;margin:auto}
+button,select{cursor:pointer;background:none;color:inherit;font:inherit;border:0;padding:12px;border-radius:16px}
+button:active{transform:scale(.94)}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between}
+header,footer{position:absolute;left:6%;right:6%;z-index:1}
+header{top:max(18px,env(safe-area-inset-top));letter-spacing:3px;font-weight:bold}
+footer{bottom:max(18px,env(safe-area-inset-bottom));color:var(--dim)}
+#menu,#sound{border:1px solid #25302a;border-radius:50%;width:46px;height:46px;display:grid;place-items:center}
+#face{position:absolute;inset:15% 0 29%;width:100%;touch-action:none}
+#glyph{display:inline-block;font:bold min(48vw,31vh,280px)/1 monospace;letter-spacing:-.13em;padding-right:.13em;text-shadow:0 0 28px #41ff7938;animation:breathe 4s infinite ease-in-out;white-space:nowrap}
+#glyph.wide{font-size:min(32vw,24vh,195px)}
+@keyframes breathe{50%{transform:translateY(-5%) rotate(2deg)}}
+#reply{position:absolute;top:66%;width:100%;text-align:center;pointer-events:none}
+#title{font:bold clamp(18px,5vw,26px) system-ui;letter-spacing:-.6px}
+#caption,small,p{color:var(--dim);line-height:1.55}
+#caption{margin:8px 18px;font-size:14px}
+#start{position:absolute;bottom:max(8%,env(safe-area-inset-bottom));background:var(--g);color:#001d09;left:10%;width:80%;font-weight:bold;padding:19px;border-radius:40px}
+[hidden]{display:none!important}
+dialog{background:#0b100e;color:#eef8f0;border:1px solid #26352b;width:min(94%,480px);max-height:86dvh;border-radius:26px;padding:22px;overscroll-behavior:contain}
+dialog::backdrop{background:#000b;backdrop-filter:blur(8px)}
+h2{font:650 25px system-ui;margin:0}h3{font-size:12px;letter-spacing:2px;color:var(--g);margin:24px 0 10px}
+dialog button,select{background:#1b2821;color:var(--g);margin:3px 0;font-size:14px}
+.row{gap:6px;margin:6px 0}p,small{font-size:13px}
+#stats{line-height:1.8}summary{cursor:pointer;padding:14px 0}svg{width:20px;height:20px}
+@media(max-height:500px){#face{inset:5% 0 49%}#reply{top:52%}#start{padding:10px;bottom:3%;width:50%;left:25%}}
+@media(prefers-reduced-motion:reduce){#glyph{animation:none}}
+</style></head>
+<body><main>
+<header><span>PIP</span><button id=menu aria-label="Open controls">•••</button></header>
+<button id=face aria-label="Pet Pip"><span id=glyph>:)</span></button>
+<section id=reply aria-live=polite><div id=title>Hi, I’m Pip.</div><div id=caption>Keep a grip on me. I get carsick.</div></section>
+<button id=start>Wake me up  ↗</button>
+<footer hidden><button id=status>Touch only</button><button id=sound aria-label="Toggle audio"><svg viewBox="0 0 24 24" fill=none stroke=currentColor stroke-width=2><path d="M3 9h4l5-4v14l-5-4H3Z"/><path id=waves d="M15 8q4 4 0 8M18 5q7 7 0 14"/></svg></button></footer>
+</main>
+<dialog id=panel>
+<div class=row><h2>Pip’s pocket</h2><button id=close>Done</button></div>
+<h3>MOTION</h3><div id=meter>Waiting for motion</div>
+<p id=help>Allow motion when prompted. Keep hold of your phone. Use rehearsal below for airborne tricks.</p>
+<button id=enable>Enable motion</button>
+<label class=row>Response<select id=sense><option value=".8">Gentle</option><option value="1" selected>Normal</option><option value="1.25">Sensitive</option></select></label>
+<label class=row>Stance<select id=stance><option value="1">Regular</option><option value="-1">Goofy</option></select></label>
+<h3>REHEARSAL</h3><small>Simulated moves don’t count toward records.</small>
+<div id=demos></div>
+<h3>MEMORY</h3><div id=stats></div>
+<details><summary>How to play</summary>
+<p>Tap for a chirp. Stroke the face to comfort Pip. Give a gentle wiggle for a dizzy reply. Pip learns which replies you pet and favors them over time.</p>
+<p>With a secure two-handed grip, turn the screen like a steering wheel for a shove-it. Roll around the long side for flips, or end over end for an Impossible. Combine a roll and a turn for varials, hardflips, tre flips and lasers. Pause briefly between moves.</p>
+<p>Low gravity suggests airtime. A strong jolt after it makes Pip sad. These are estimates. Never throw, hit or drop your phone. Motion runs only while open. Memory stays on this device.</p></details>
+</dialog><script type=module src="app.js"></script></body></html>
