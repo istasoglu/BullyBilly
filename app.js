@@ -300,7 +300,9 @@ function rub(){
 // stretch after that, settings open.
 const wire=$('#wire'),ribbon=[...document.querySelectorAll('#ribbon path')],hole=$('#hole'),tag=$('#tag'),tagText=$('#tag text'),tagEdge=$('#tagEdge')
 const HOLD=1000,W=124,H=38
-const rest=()=>[innerWidth-74,30]
+// Scale the piece to the screen so it always sits fully inside the corner.
+const size=()=>Math.max(.55,Math.min(1,Math.min(innerWidth,innerHeight)/430))
+const dock=()=>{const k=size();return[innerWidth-W*k/2-8-(innerWidth-document.documentElement.clientWidth),H*k/2+8]}
 // One jagged outline, used for both the piece and the hole it came from.
 const shard=(()=>{
  let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647
@@ -314,8 +316,8 @@ const shard=(()=>{
 hole.setAttribute('d',shard);tagEdge.setAttribute('d',shard)
 const base=()=>Math.min(innerWidth,innerHeight)*.42
 function draw(x,y,ratio,sag=0,fade=0){
- const [rx,ry]=rest(),out=ratio>.01||Math.abs(sag)>.5
- hole.setAttribute('transform',`translate(${rx} ${ry})`)
+ const [rx,ry]=dock(),out=ratio>.01||Math.abs(sag)>.5
+ hole.setAttribute('transform',`translate(${rx} ${ry}) scale(${size()})`)
  hole.toggleAttribute('hidden',!out)
  // The cable enters from beyond the top-right edge, passes the hole, then hangs to the piece.
  const sx=innerWidth+60,sy=-60,dx=x-rx,dy=y-ry,d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d
@@ -325,15 +327,15 @@ function draw(x,y,ratio,sag=0,fade=0){
    path.setAttribute('d',`M${sx+o} ${sy+o} L${rx+o*.7} ${ry+o*.7} Q${mx+nx*o} ${my+ny*o} ${x+nx*o} ${y+ny*o}`)
  })
  const angle=Math.atan2(dy,dx)*180/Math.PI,tilt=(angle>90?angle-180:angle<-90?angle+180:angle)*Math.min(1,ratio*4)
- tag.setAttribute('transform',`translate(${x} ${y}) rotate(${tilt})`)
+ tag.setAttribute('transform',`translate(${x} ${y}) rotate(${tilt}) scale(${size()})`)
  const c=[[238,28,36],[127,127,127]],m=i=>Math.round(c[0][i]+(c[1][i]-c[0][i])*fade)
  tagText.style.fill=`rgb(${m(0)},${m(1)},${m(2)})`
  tagEdge.style.opacity=out?1:0
 }
-draw(...rest(),0)
-addEventListener('resize',()=>{if(!pull)draw(...rest(),0)})
+draw(...dock(),0)
+addEventListener('resize',()=>{if(!pull)draw(...dock(),0)})
 function stretch(e){
- const [rx,ry]=rest(),now=performance.now()
+ const [rx,ry]=dock(),now=performance.now()
  let x=e.clientX-pull.grab[0],y=e.clientY-pull.grab[1]
  const full=base()
  // First stop a little short; once that is reached, give to full length.
@@ -366,7 +368,7 @@ function release(){
  show('(:')
  const then=performance.now()
  function bounce(now){
-   const t=Math.max(0,(now-then)/600),[rx,ry]=rest()
+   const t=Math.max(0,(now-then)/600),[rx,ry]=dock()
    if(t>=1||reduce.matches)return draw(rx,ry,0)
    const f=Math.exp(-6*t)*Math.cos(12*t)
    draw(rx+(x-rx)*f,ry+(y-ry)*f,Math.max(0,p*Math.abs(f)),40*Math.sin(18*t)*Math.exp(-5*t),fade*(1-t))
@@ -381,8 +383,8 @@ face.onpointerdown=e=>{
  touchAt=performance.now();pressed=!!catching;jolt=0;rubbed=0;touchInfo={pressure:0,size:0}
  if(catching)cue('catch')
  start=[e.clientX,e.clientY];lastPoint=start;face.setPointerCapture(e.pointerId)
- const [rx,ry]=rest()
- if(Math.abs(e.clientX-rx)<W/2+22&&e.clientY<ry+H/2+22){
+ const [rx,ry]=dock()
+ if(Math.abs(e.clientX-rx)<W*size()/2+22&&e.clientY<ry+H*size()/2+22){
    cancelAnimationFrame(frame);unlock()
    pull={grab:[e.clientX-rx,e.clientY-ry],step:0,ratio:0,at:[rx,ry],started:performance.now(),fade:0,gaveAt:null}
    pull.timer=setInterval(pullTick,50)
