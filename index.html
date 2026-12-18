@@ -36,8 +36,22 @@ dialog button,select{background:#1b2821;color:var(--g);margin:3px 0;font-size:14
 #tagEdge{fill:#0a0a0a;stroke:#2a2a2a;stroke-width:1.5}
 #ledGrid{pointer-events:none}
 #tag text{fill:#ee1c24;font:700 16px 'Courier New',ui-monospace,monospace;letter-spacing:1px;filter:drop-shadow(0 0 2.5px currentColor)}
+#fx{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:3}
+#hud{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(12px,env(safe-area-inset-top));pointer-events:none;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:2px;color:var(--g);opacity:.75;z-index:2}
+#hud i{display:block;width:64px;height:3px;background:#1b2821;margin-top:5px;border-radius:2px;overflow:hidden}#xp{display:block;height:100%;background:var(--g);transform-origin:left;transition:transform .6s}
+#combo{position:fixed;left:50%;bottom:max(28px,env(safe-area-inset-bottom));transform:translateX(-50%);width:min(70vw,320px);text-align:center;pointer-events:none;transition:opacity .3s;opacity:0;z-index:2}
+#combo b{font:700 22px ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 0 12px var(--g)}#combo i{display:block;height:4px;margin-top:8px;background:#1b2821;border-radius:2px;overflow:hidden}#bar{display:block;height:100%;background:var(--g);transform-origin:center}
+.pop{position:fixed;left:50%;top:22%;font:700 clamp(22px,7vw,40px) ui-monospace,Menlo,monospace;color:#fff;text-shadow:0 0 14px var(--g);pointer-events:none;z-index:4;white-space:nowrap}
+#toast{position:fixed;left:50%;top:max(58px,calc(env(safe-area-inset-top) + 46px));transform:translateX(-50%);opacity:0;font:700 13px ui-monospace,Menlo,monospace;letter-spacing:2px;color:#000;background:var(--g);padding:8px 14px;border-radius:4px;pointer-events:none;z-index:4;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#toast.big{font-size:18px;padding:12px 20px;box-shadow:0 0 30px var(--g)}
+.rainbow #glyph{animation:breathe 4s infinite ease-in-out,hue 3s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
+#stats .big{font:700 20px ui-monospace,Menlo,monospace;color:var(--g)}
+.quest,.trickrow{display:flex;justify-content:space-between;font:13px ui-monospace,Menlo,monospace;padding:6px 0;border-bottom:1px solid #16201b}.quest.done{color:var(--g)}.quest span,.trickrow span{color:var(--dim)}
+.trickrow.locked{color:#3c4a42}#index{max-height:40dvh;overflow:auto}
+#colors{display:flex;flex-wrap:wrap;gap:10px}#colors button{width:34px;height:34px;border-radius:50%;padding:0;font-size:11px;color:#000}#colors button.on{outline:2px solid #fff;outline-offset:3px}#colors button:disabled{opacity:.25;color:#fff}
 </style></head>
 <body><main>
+<canvas id=fx></canvas><div id=hud><span id=lv>LV 1</span><i><span id=xp></span></i></div><div id=combo><b></b><i><span id=bar></span></i></div><div id=toast></div>
 <button id=face aria-label="Pet Billy"><span id=glyph>(:</span></button>
 <svg id=wire aria-hidden=true><path id=hole hidden /><g id=ribbon><path stroke="#ee1c24" hidden /><path stroke="#ffe600" hidden /><path stroke="#3f48cc" hidden /><path stroke="#22b14c" hidden /></g><defs><pattern id=led width=3 height=3 patternUnits=userSpaceOnUse><path d='M0 0H3V3H0Z M.4 .4V2.6H2.6V.4Z' fill='#0a0a0a' fill-rule=evenodd /></pattern></defs><g id=tag><path id=tagEdge /><text text-anchor=middle dy=6>BULLY BILLY</text><rect id=ledGrid x=-62 y=-19 width=124 height=38 fill='url(#led)' /></g></svg>
 </main>
@@ -52,8 +66,8 @@ dialog button,select{background:#1b2821;color:var(--g);margin:3px 0;font-size:14
 <label class=row>Main hand<select id=stance><option value="1">Right</option><option value="-1">Left</option></select></label>
 <h3>REHEARSAL</h3><small>Simulated moves don’t count toward records.</small>
 <div id=demos></div>
-<h3>MEMORY</h3><div id=stats></div>
+<h3>YOU</h3><div id=stats></div><h3>TODAY</h3><div id=quests></div><h3>TRICK INDEX · <span id=indexCount></span></h3><div id=index></div><h3>COLOR</h3><div id=colors></div>
 <details><summary>How to play</summary>
-<p>Tap once for sound and motion access. Only airborne rotation followed by a steady screen-up catch scores. In-hand turns and screen contact cancel scoring. Chain tricks within 4.5 seconds.</p>
+<p>Tap once for sound and motion access. Only airborne rotation followed by a steady screen-up catch scores. In-hand turns and screen contact cancel scoring. Chain tricks within 4.5 seconds: each one multiplies (up to ×10), repeats score half. Bailing ends the combo but banks it, you never lose XP or tricks. Hold the phone like a board, screen up, top edge is the nose.</p>
 <p>Big air requires a separate flight of at least 0.45 seconds without a trick. Keep hold of your phone and use rehearsal to try drops. Motion and screen wake require the app to stay visible.</p></details>
 <details><summary>Sound credits</summary><p>Robot sounds edited from Dani2’s Billy gameplay recording. <a href="./voice/credits.txt">Source and edits</a></p></details></dialog><script type=module src="app.js"></script></body></html>

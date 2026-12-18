@@ -1,10 +1,12 @@
 import {Detector,axes} from './motion.js'
+import {Game,catalog,COLORS,COMBO_MS} from './game.js'
 const $=s=>document.querySelector(s)
 const panel=$('#panel'), face=$('#face'),glyph=$('#glyph')
 let memory={total:0,best:0,book:{},combo:0,sense:1,stance:1,mute:false}
 try{Object.assign(memory,JSON.parse(localStorage.pip3))}catch{}
 function save(){try{localStorage.pip3=JSON.stringify(memory)}catch{}}
 if(!memory.billy){memory.billy=true;memory.stance=1;memory.sense=1;memory.best=0;save()}
+const game=new Game(memory,save)
 const native=window.webkit?.messageHandlers?.billy
 let audio,bus,playing,watchdog,lastCatch=-Infinity
 const android=window.BillyAndroid
@@ -158,34 +160,81 @@ function wireTick(){
  osc.start(now);osc.stop(now+.028)
 }
 function react(k,data={},demo=false){
- const now=performance.now()
  if(k==='trick'){
-   if(!demo){
-     streak=now-lastTrick<4500?streak+1:1;lastTrick=now
-     memory.total++;memory.combo=Math.max(memory.combo||0,streak)
-     memory.book[data.name]=(memory.book[data.name]||0)+1;save()
-   }
-   // Landed: an upside-down "B)" first, then the trick's name.
-   const c=demo?data.combo:streak
-   speak('trick');sting(streak||1);buzz(40,220)
-   show(data.name,c);clearTimeout(rest);rest=setTimeout(()=>{show('B)');clearTimeout(rest);rest=setTimeout(()=>show('(:'),1300)},1600);return
+   const r=demo?{gain:catalog.find(t=>t.name===data.name)?.points??100,mult:data.combo||1,combo:data.combo||1,score:0,isNew:false,done:[],records:[]}:game.land(data.name,data.angles)
+   streak=r.combo
+   speak('trick');sting(r.combo);buzz(40,220)
+   show(data.name,r.combo);burst(r.isNew?90:40+r.combo*8)
+   pop('+'+r.gain+(r.mult>1?'  ×'+r.mult:''))
+   const notes=[]
+   if(r.isNew)notes.push('NEW TRICK')
+   for(const q of r.done)notes.push('✓ '+q.text)
+   if(r.bonus)notes.push('ALL QUESTS · +600')
+   if(r.levelUp)notes.push('LEVEL '+r.levelUp+(r.color?' · '+r.color[0].toUpperCase()+' UNLOCKED':''))
+   notes.push(...r.records)
+   toast(notes,r.levelUp||r.bonus)
+   hud()
+   clearTimeout(rest);rest=setTimeout(()=>{show('B)');clearTimeout(rest);rest=setTimeout(()=>show('(:'),1300)},1600);return
  }
  if(k==='air'){
-   if(!demo){memory.best=Math.max(memory.best,data.air);save()}
+   if(!demo){memory.best=Math.max(memory.best,data.air);const r=game.air(data.air);pop('AIR +'+r.gain);toast(r.done.map(q=>'✓ '+q.text));hud()}
    if(demo){cue('fly');setTimeout(()=>{if(!detector.flight){cue('stop');cue('catch')}},480)}return
  }
  if(['drop','ouch','shake'].includes(k)){
-   if(!demo)lastTrick=-Infinity
+   // Bailing never costs progress: the running combo is banked as it stands.
+   const banked=demo?null:game.fail()
+   if(banked)toast(['BANKED '+banked.score+' · ×'+banked.n])
+   streak=0;hud()
    clearTimeout(rest);rest=setTimeout(()=>show(k==='shake'?'0:':'D:'),k==='shake'?0:500)
  }
  if(k!=='trick')buzz(k==='drop'?90:50,k==='drop'?255:170)
  if(k==='shake'){stopSound();rattle();return}
  speak(k)
 }
+// ---- juice: particles, score pops, toasts, HUD ----
+const fx=$('#fx'),fc=fx.getContext('2d');let parts=[],fxOn=false
+function tint(){const c=COLORS[memory.color||0]?.[1]||'#60ff8a';return c==='rainbow'?`hsl(${performance.now()/8%360} 100% 65%)`:c}
+function burst(n){
+ if(reduce.matches)return
+ const w=innerWidth,h=innerHeight
+ for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,v=4+Math.random()*11;parts.push({x:w/2,y:h/2,vx:Math.cos(a)*v,vy:Math.sin(a)*v-4,life:1,s:3+Math.random()*4,c:tint()})}
+ if(!fxOn){fxOn=true;requestAnimationFrame(tick)}
+}
+function tick(){
+ const d=devicePixelRatio||1;if(fx.width!==innerWidth*d){fx.width=innerWidth*d;fx.height=innerHeight*d}
+ fc.setTransform(d,0,0,d,0,0);fc.clearRect(0,0,innerWidth,innerHeight)
+ parts=parts.filter(p=>(p.life-=.018)>0)
+ for(const p of parts){p.x+=p.vx;p.y+=p.vy;p.vy+=.35;p.vx*=.985;fc.globalAlpha=p.life;fc.fillStyle=p.c;fc.fillRect(p.x,p.y,p.s,p.s)}
+ const left=game.comboLeft()
+ $('#bar').style.transform=`scaleX(${left})`;$('#combo').style.opacity=left>0&&game.combo?.n>1?1:0
+ if(game.combo?.n>1)$('#combo b').textContent='×'+game.combo.n+'  '+game.combo.score
+ if(parts.length||left>0)requestAnimationFrame(tick);else{fxOn=false;fc.clearRect(0,0,innerWidth,innerHeight)}
+}
+function pop(text){
+ const el=document.createElement('div');el.className='pop';el.textContent=text;document.body.append(el)
+ el.animate([{transform:'translate(-50%,0) scale(.6)',opacity:0},{transform:'translate(-50%,-30px) scale(1.1)',opacity:1,offset:.2},{transform:'translate(-50%,-120px)',opacity:0}],{duration:1500,easing:'ease-out'}).onfinish=()=>el.remove()
+ if(!fxOn){fxOn=true;requestAnimationFrame(tick)}
+}
+let toastQ=[],toasting=false
+function toast(lines,big=false){
+ toastQ.push(...lines.map(t=>[t,big]));if(!toasting)nextToast()
+}
+function nextToast(){
+ const n=toastQ.shift();if(!n){toasting=false;return}toasting=true
+ const el=$('#toast');el.textContent=n[0];el.classList.toggle('big',n[1])
+ if(n[1]){sting(8);buzz(120,255)}
+ el.animate([{opacity:0,transform:'translate(-50%,-14px)'},{opacity:1,transform:'translate(-50%,0)',offset:.12},{opacity:1,offset:.85},{opacity:0}],{duration:n[1]?2400:1700}).onfinish=nextToast
+}
+function hud(){
+ const l=game.lvl
+ $('#lv').textContent='LV '+l.level;$('#xp').style.transform=`scaleX(${l.into/l.next})`
+ const c=COLORS[memory.color||0]?.[1];document.documentElement.style.setProperty('--g',c==='rainbow'?'#60ff8a':c)
+ document.documentElement.classList.toggle('rainbow',c==='rainbow')
+}
 const detector=new Detector(react,cue)
 for(const [id,key] of [['sense','sensitivity'],['stance','mirror']]){
- const el=$('#'+id);el.value=memory[id];detector[key]=+el.value
- el.onchange=()=>{memory[id]=detector[key]=+el.value;detector.reset();save()}
+ const el=$('#'+id);el.value=memory[id];detector[key]=(key==='mirror'?-1:1)*el.value
+ el.onchange=()=>{memory[id]=+el.value;detector[key]=(key==='mirror'?-1:1)*el.value;detector.reset();save()}
 }
 // Browsers disagree on which rotationRate field is which axis. Learn it from
 // slow tilts: d(beta)/dt tracks the x rate, d(gamma)/dt the y rate.
@@ -272,15 +321,22 @@ setInterval(()=>{
 $('#enable').onclick=()=>{panel.close();wake()}
 function menu(){
  unlock()
- detector.reset()
- $('#stats').textContent=memory.total+' tricks · ×'+(memory.combo||0)+' best combo · '+(memory.best/1000).toFixed(2)+' s best air'
- for(const [name,count] of Object.entries(memory.book)){
- const p=document.createElement('small');p.textContent=name+' ×'+count;p.style.display='block';$('#stats').append(p)
- }
- panel.showModal()
+ detector.reset();game.daily()
+ const l=game.lvl,got=catalog.filter(t=>memory.book[t.name]).length,el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
+ $('#stats').replaceChildren(
+   el('div','LV '+l.level+' · '+l.into+' / '+l.next+' XP','big'),
+   el('small',(memory.days.count>1?'🔥 '+memory.days.count+' day streak · ':'')+memory.total+' tricks · best combo ×'+(memory.bestCombo||memory.combo||0)+' · best score '+(memory.bestScore||0)+' · best air '+(memory.best/1000).toFixed(2)+' s'))
+ $('#quests').replaceChildren(...memory.quests.list.map(q=>{const d=el('div',(q.done?'✓ ':'○ ')+q.text,'quest'+(q.done?' done':''));d.append(el('span',q.have+'/'+q.goal));return d}))
+ $('#indexCount').textContent=got+' / '+catalog.length
+ $('#index').replaceChildren(...catalog.map(t=>{const n=memory.book[t.name];const d=el('div',n?t.name:'? ? ?','trickrow'+(n?'':' locked'));d.append(el('span',n?'×'+n:t.points+' pts'));return d}))
+ $('#colors').replaceChildren(...COLORS.map((c,i)=>{const b=el('button','',i===(memory.color||0)?'on':'');b.title=c[0];b.style.background=c[1]==='rainbow'?'conic-gradient(red,orange,yellow,lime,cyan,blue,magenta,red)':c[1]
+   if(c[2]>l.level){b.disabled=true;b.textContent=c[2]}else b.onclick=()=>{memory.color=i;save();hud();menu()}
+   b.setAttribute('aria-label',c[0]);return b}))
+ if(!panel.open)panel.showModal()
 }
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.open){e.preventDefault();menu()}})
 $('#close').onclick=()=>panel.close()
+hud()
 function volume(){
  $('#waves').setAttribute('d',memory.mute?'M16 9l6 6m0-6-6 6':'M15 8q4 4 0 8M18 5q7 7 0 14')
  $('#sound').setAttribute('aria-label',memory.mute?'Unmute':'Mute')

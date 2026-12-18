@@ -4,13 +4,16 @@
 export function axes(r){
  return [r?.alpha||0,r?.beta||0,r?.gamma||0]
 }
-// Any roll about a horizontal axis counts as a flip, however the phone is held.
+// The phone IS the board: screen = grip tape, top edge = nose.
+// Roll about the long axis (y) = kickflip/heelflip, end-over-end about the
+// short axis (x) = impossible, flat spin about the screen normal (z) = shuvit.
+// Kickflip turns toward the toes, heelflip away: for a regular (right) stance
+// that is a negative y roll for a kickflip.
 export function trick([x,y,z],mirror=1){
- if(Math.abs(x)>Math.abs(y))[x,y]=[y,x]
  const n=Math.round(Math.abs(y)/360), s=Math.round(Math.abs(z)/180), h=y*mirror>0
  const f=h?'Heelflip':'Kickflip', front=z*mirror>0
  const multi=k=>['','','Double ','Triple ','Quad ','5X ','6X '][k]??k+'X '
- if(Math.abs(x)>305 && Math.abs(x)>1.65*Math.hypot(y,z) && Math.abs(y)<175 && Math.abs(z)<140)return multi(Math.round(Math.abs(x)/360))+(x>0?'Impossible':'Front Flip')
+ if(Math.abs(x)>290 && Math.abs(x)>Math.abs(y) && Math.abs(z)<140)return multi(Math.round(Math.abs(x)/360))+(x>0?'Impossible':'Front Flip')
  const deg=k=>k*180+' '
  if(n && Math.abs(y)>285){
    if(s && Math.abs(z)>135){
@@ -22,7 +25,7 @@ export function trick([x,y,z],mirror=1){
    }
    return multi(n)+f
  }
- if(s && Math.abs(z)>145)return (z<0?'FS ':'')+(s===1?'':deg(s))+'Shuvit'
+ if(s && Math.abs(z)>125 && Math.abs(z)>Math.abs(y)*1.4)return (z<0?'FS ':'')+(s===1?'':deg(s))+'Shuvit'
  return ''
 }
 const sp=a=>a.map(x=>Math.round(x)).join(' / ')+'°'
@@ -57,7 +60,7 @@ export class Detector{
    }
 
    let f=this.flight
-   if(!f&&raw>ON){
+   if(!f&&(raw>ON||Math.abs(v[2])>150)){
      f=this.flight={start:t,angles:[0,0,0],travel:0,v,quiet:null,low:0,peak:g}
      this.run=null
      return
