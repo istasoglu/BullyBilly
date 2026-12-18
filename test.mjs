@@ -99,6 +99,41 @@ for(const hz of [50,60,100,200]){
  check(r.events[0].flat,false,'tilted start'+L)
 }
 
+// ---- a real recording from an iPhone: three fast flips, a drop that bounced, a hard shake ----
+{
+ const {readFileSync}=await import('node:fs')
+ const lines=readFileSync(new URL('./tools/fixtures/flips-and-shake.csv',import.meta.url),'utf8').split(/\r?\n/)
+ const opts={apple:true,map:[0,1,2],signs:[1,1,1]},num=x=>x===''?null:+x,ev=[]
+ const e=new Engine({on:(k,d)=>ev.push({t:T,k,...d})});let T=0
+ for(const line of lines){
+   if(!line||line.startsWith('#')||line.startsWith('t,'))continue
+   const c=line.split(','),[ax,ay,az,lx,ly,lz,ra,rb,rg]=c.slice(1,10).map(num);T=+c[0]
+   const s=fromDevice({x:ax,y:ay,z:az},{alpha:ra,beta:rb,gamma:rg},lx==null?null:{x:lx,y:ly,z:lz},opts)
+   e.sample(T,s.a,s.v,s.lin)
+ }
+ const judged=ev.filter(x=>x.k==='land'||x.k==='fail')
+ check(judged.filter(x=>x.t<5200).map(x=>x.k+':'+x.name),['land:Heelflip','land:Heelflip','land:Heelflip'],'real flips')
+ check(judged.filter(x=>x.t>35000&&x.t<37500).map(x=>x.k+':'+x.why),['fail:bounce'],'real bed drop')
+ check(ev.filter(x=>x.t>43000&&x.k!=='syllable').length,0,'real shake has no throws')
+ ok(ev.filter(x=>x.t>43000&&x.k==='syllable').length>=40,'real shake babbles on every stroke')
+ const takeoffs=ev.filter(x=>x.k==='takeoff'&&x.t<5200).map(x=>x.t),impacts=ev.filter(x=>x.k==='impact'&&x.t<5200).map(x=>x.t)
+ ok(takeoffs.every((t,i)=>impacts[i]-t>=80),'real flips pip before the catch')
+}
+
+// ---- two light taps on the back of an upright phone: Billy burps ----
+for(const hz of [60,100]){
+ const burps=taps=>{let n=0;const e=new Engine({on:k=>{if(k==='burp')n++}});const dt=1000/hz
+   for(let t=0;t<3000;t+=dt){const hit=taps.some(x=>t>=x&&t<x+dt);e.sample(t,[0,.98,.15+(hit?.35:0)],[1,-2,1])}
+   return n}
+ check(burps([1000,1250]),1,'double tap burps @'+hz)
+ check(burps([1000]),0,'one tap does not @'+hz)
+ check(burps([1000,1900]),0,'taps too far apart @'+hz)
+ // Flat on the table, a tap is not a burp.
+ let n=0;const e=new Engine({on:k=>{if(k==='burp')n++}})
+ for(let t=0;t<3000;t+=1000/hz){const hit=[1000,1250].some(x=>t>=x&&t<x+1000/hz);e.sample(t,[0,.1,.99+(hit?.35:0)],[0,0,0])}
+ check(n,0,'flat taps do not burp @'+hz)
+}
+
 // ---- game ----
 check([1,2,3,4,9,20].map(comboMult),[1,1.5,2,2.5,5,5])
 const mem={},g=new Game(mem,()=>{})

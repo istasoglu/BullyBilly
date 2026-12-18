@@ -182,6 +182,28 @@ export function makeSound({muted=()=>false}={}){
      slice(src,A.currentTime,{dur:.09+Math.random()*.06,gain:.45+.5*e,rate:st(e*3-1+(Math.random()-.5)*.6),attack:.006,release:.04,dest:v.babble})
    },
    say,
+   // A burp made from Billy's own voice: slowed right down, muffled and made rough.
+   async burp(){
+     if(!ok())return
+     const b=await clip(Math.random()<.5?'hello':'poke');if(!b||!ok())return
+     const t=A.currentTime+.01,len=.5+Math.random()*.15
+     const s=A.createBufferSource(),f=A.createBiquadFilter(),g=A.createGain(),env=A.createGain()
+     const lfo=A.createOscillator(),depth=A.createGain()
+     s.buffer=b;s.playbackRate.setValueAtTime(.36+Math.random()*.06,t);s.playbackRate.linearRampToValueAtTime(.3,t+len)
+     f.type='lowpass';f.frequency.value=720;f.Q.value=2.2
+     lfo.type='square';lfo.frequency.setValueAtTime(34,t);lfo.frequency.linearRampToValueAtTime(24,t+len);depth.gain.value=.45;g.gain.value=.55
+     lfo.connect(depth).connect(g.gain)
+     env.gain.setValueAtTime(0,t);env.gain.linearRampToValueAtTime(1.6,t+.03);env.gain.setValueAtTime(1.6,t+len*.6);env.gain.exponentialRampToValueAtTime(.001,t+len)
+     s.connect(f).connect(g).connect(env).connect(master)
+     s.start(t,Math.random()*.05);s.stop(t+len+.02);lfo.start(t);lfo.stop(t+len+.02)
+     thud(t,110,70,.12,.25)
+   },
+   // Billy's box knocking on the floor while he tumbles.
+   bonk(k=1){
+     if(!ok())return
+     const t=A.currentTime+.005
+     thud(t,150+Math.random()*40,55,.09,.35*k,'triangle');noise(t,.05,{freq:900,q:.8,gain:.25*k,type:'lowpass',decay:1})
+   },
    tick(){
      if(!ok())return
      const t=A.currentTime,o=A.createOscillator(),g=A.createGain()

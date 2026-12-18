@@ -16,7 +16,7 @@ export function worth([x,y,z]){
  return Math.round((flips*100+spins*60+imp*140+(flips&&spins?80:0))/10)*10||50
 }
 export const COLORS=[
- ['Billy green','#60ff8a',1],['Ice','#5ee7ff',3],['Bubblegum','#ff6ad5',5],['Amber','#ffbf3f',7],
+ ['Billy lime','#a6e22e',1],['Ice','#5ee7ff',3],['Bubblegum','#ff6ad5',5],['Amber','#ffbf3f',7],
  ['Ultraviolet','#a77bff',10],['Blood','#ff4040',13],['Ghost','#f4f4f4',16],['Gold','#ffd700',20],['Rainbow','rainbow',25]]
 export const COMBO_MS=4500
 // Combo multiplier: ×1 for the first trick, half a step more for each one after, up to ×5.

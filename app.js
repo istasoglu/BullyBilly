@@ -1,6 +1,6 @@
 // Bully Billy: the phone is the board. Flick it up, spin it, catch it.
 // motion.js reads the sensors, sound.js is Billy's voice, game.js keeps score.
-import {Engine,fromDevice,axes,TUNE} from './motion.js'
+import {Engine,fromDevice,axes,TUNE,Q} from './motion.js'
 import {makeSound} from './sound.js'
 import {Game,catalog,COLORS,MAX_MULT} from './game.js'
 const $=s=>document.querySelector(s)
@@ -31,23 +31,112 @@ function buzz(pattern,amp=255){
  const seq=(Array.isArray(pattern)?pattern:[pattern]).map(n=>Math.max(1,Math.round(n)))
  if(android){let at=0;seq.forEach((ms,i)=>{if(i%2===0){const when=at;setTimeout(()=>{try{android.vibrate(ms,amp)}catch{}},when)}at+=ms});return}
  if(navigator.vibrate){try{navigator.vibrate(seq)}catch{}return}
- if(iosTap){let at=0;seq.forEach((ms,i)=>{if(i%2===0){const when=at;setTimeout(()=>iosTap.click(),when);if(ms>=60)setTimeout(()=>iosTap.click(),when+50)}at+=ms})}
+ // iPhone browsers have no vibration for websites. The only tick they give is
+ // the one a switch makes when a finger taps it, so tricks can't buzz there.
 }
+// A tick for a real tap on iPhone (iOS 18 and later, with System Haptics on).
+function tapTick(){if(iosTap&&memory.haptics!==false)try{iosTap.click()}catch{}}
+addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{capture:true})
 
-// ---- Billy the board ----
-const FACES={'(:':-90,'(;':-90,'O:':-90,'0:':-90,'D:':-90,'B)':90,'X(':90}
+// ---- Billy: a box with a screen, on two legs ----
+// Billy's faces, drawn in lime on the screen (viewBox 100 x 80).
+const EYES='<circle class=dot cx=32 cy=30 r=6.5 /><circle class=dot cx=68 cy=30 r=6.5 />',SMILE='<path d="M28 50Q50 70 72 50"/>'
+const FACES={
+ '(:':EYES+SMILE,
+ '(;':'<circle class=dot cx=32 cy=30 r=6.5 /><path d="M60 32Q68 24 76 32"/>'+SMILE,
+ 'O:':EYES+'<circle cx=50 cy=57 r=9 />',
+ '0:':'<circle class=dot cx=32 cy=26 r=5 /><circle class=dot cx=68 cy=26 r=5 /><ellipse cx=50 cy=56 rx=7 ry=11 />',
+ 'D:':'<circle class=dot cx=33 cy=25 r=4.5 /><circle class=dot cx=67 cy=25 r=4.5 /><path class=solid d="M32 46L68 46Q68 72 50 72Q32 72 32 46Z"/>',
+ 'B)':'<rect class=solid x=17 y=21 width=29 height=15 rx=4 /><rect class=solid x=54 y=21 width=29 height=15 rx=4 /><path d="M46 26L54 26"/><path d="M28 50Q50 72 72 50"/>',
+ 'X(':'<path d="M25 23L39 37M39 23L25 37M61 23L75 37M75 23L61 37"/><path d="M30 64Q50 48 70 64"/>'}
+const SIDES='<div class="side front"><div class=screen><svg class=face viewBox="0 0 100 80"></svg></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
 function build(deck){
- deck.innerHTML='<div class="side top"><span class=face>(:</span></div><div class="side bottom"><i class="wheels n"></i><span class=led>BULLY BILLY</span><i class="wheels s"></i></div>'
+ deck.innerHTML=SIDES
+ const stage=deck.parentElement,NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg')
+ svg.setAttribute('class','legs')
+ const mk=c=>{const e=document.createElementNS(NS,'path');e.setAttribute('class',c);svg.append(e);return e}
+ const feet=[-1,1].map(side=>({side,thigh:mk('bone'),shin:mk('bone'),knee:mk('joint'),foot:mk('foot'),x:null,y:null,step:null}))
+ let sh=stage.querySelector('.shadow');if(!sh){sh=document.createElement('div');sh.className='shadow';stage.prepend(sh)}
+ stage.prepend(svg)
+ return {deck,stage,svg,feet,sh,last:0}
 }
-build($('#menuDeck'));build($('#deck'))
+const menuBilly=build($('#menuDeck')),gameBilly=build($('#deck'))
+// Rotation (device frame) as three screen columns: where Billy's own x, y and z
+// end up on screen, with y pointing down and z toward you.
+function rot([w,x,y,z]){
+ const r00=1-2*(y*y+z*z),r01=2*(x*y-w*z),r02=2*(x*z+w*y)
+ const r10=2*(x*y+w*z),r11=1-2*(x*x+z*z),r12=2*(y*z-w*x)
+ const r20=2*(x*z-w*y),r21=2*(y*z+w*x),r22=1-2*(x*x+y*y)
+ return [[r00,-r10,r20],[-r01,r11,-r21],[r02,-r12,r22]]
+}
+// The legs: two bones each, solved every frame (inverse kinematics). Feet stay
+// planted on the floor while Billy is held and step when he leans too far; in
+// the air they tuck up on the way up and dangle on the way down.
+function pose(B,q,lift,phase,vz,t,ex=0,ey=0,roll=0){
+ const {deck:el,stage,feet,sh}=B,W=el.offsetWidth,H=el.offsetHeight
+ if(!W)return
+ const dt=Math.min(.05,B.last?(t-B.last)/1000:1/60);B.last=t
+ const cx=el.offsetLeft+W/2,cy0=el.offsetTop+H/2,cy=cy0-lift,R=rot(q),P=1100,ox=stage.clientWidth/2,oy=stage.clientHeight/2
+ const rc=Math.cos(roll),rs=Math.sin(roll)
+ const at=(x,y,z)=>{let X=R[0][0]*x+R[1][0]*y+R[2][0]*z,Y=R[0][1]*x+R[1][1]*y+R[2][1]*z;const Z=R[0][2]*x+R[1][2]*y+R[2][2]*z,k=P/(P-Z);[X,Y]=[X*rc-Y*rs,X*rs+Y*rc];return [ox+(cx+ex+X-ox)*k,oy+(cy+ey+Y-oy)*k]}
+ const L=W*.85,ground=cy0+H/2+L*.7,dist=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1])
+ const onFloor=phase==='hold'||phase==='hit'
+ for(const f of feet){
+   const hip=at(f.side*W*.36,H*.42,0),home=[cx+ex+f.side*W*.52,ground]
+   if(f.x===null){f.x=home[0];f.y=home[1]}
+   const spring=(tx,ty,tau)=>{const k=1-Math.exp(-dt/tau);f.x+=(tx-f.x)*k;f.y+=(ty-f.y)*k}
+   if(onFloor&&dist(hip,home)<L*.99){
+     if(f.step){
+       const e=Math.min(1,(t-f.step.t0)/140),s=e*e*(3-2*e)
+       f.x=f.step.x+(home[0]-f.step.x)*s;f.y=ground-Math.sin(Math.PI*e)*W*.12
+       if(e>=1)f.step=null
+     }else if(f.y<ground-1)spring(home[0],ground,.035)
+     else if((Math.abs(f.x-home[0])>W*.15||dist(hip,[f.x,f.y])>L*.99)&&!feet.some(o=>o.step)){f.step={t0:t,x:f.x}}
+     if(!f.step&&f.y>=ground-1)f.y=ground
+   }else if(phase==='rag'){
+     // Knocked over: the legs just hang and flop, and stop at the floor.
+     f.step=null
+     spring(hip[0]+f.side*W*.18,hip[1]+L*.9,.12)
+     f.y=Math.min(f.y,ground)
+   }else{
+     f.step=null
+     const tuck=phase==='air'&&vz>0?.55:.85
+     spring(hip[0]+f.side*W*.16,hip[1]+L*tuck,.05)
+   }
+   // Legs never stretch: a foot out of reach is pulled along.
+   let d=dist(hip,[f.x,f.y])
+   if(d>L*.995){const k=L*.995/d;f.x=hip[0]+(f.x-hip[0])*k;f.y=hip[1]+(f.y-hip[1])*k;d=L*.995}
+   // Knee: where the two half-length bones meet, bent outward.
+   const mx=(hip[0]+f.x)/2,my=(hip[1]+f.y)/2,h=Math.sqrt(Math.max(0,(L/2)**2-(d/2)**2))
+   let nx=-(f.y-hip[1])/(d||1),ny=(f.x-hip[0])/(d||1);if(nx*f.side<0){nx=-nx;ny=-ny}
+   const kx=mx+nx*h,ky=my+ny*h
+   const T=W*.17,S=W*.15
+   f.thigh.setAttribute('d',bone(hip,[kx,ky],T,T*.92));f.shin.setAttribute('d',bone([kx,ky],[f.x,f.y-W*.05],S,S*.9))
+   f.knee.setAttribute('d',block(kx,ky,T*.62,Math.atan2(ky-hip[1],kx-hip[0])))
+   const fl=W*.3,fh=W*.11,x0=f.x-f.side*fl*.35,x1=f.x+f.side*fl*.65
+   f.foot.setAttribute('d',`M${x0.toFixed(1)} ${f.y.toFixed(1)}L${x1.toFixed(1)} ${f.y.toFixed(1)}L${(x1-f.side*fl*.08).toFixed(1)} ${(f.y-fh).toFixed(1)}L${x0.toFixed(1)} ${(f.y-fh).toFixed(1)}Z`)
+ }
+ const sw=W*1.6,s=Math.max(.35,1-Math.max(lift,-ey)/(W*1.4))
+ sh.style.width=sw+'px';sh.style.height=W*.3+'px'
+ sh.style.transform=`translate(${cx+ex-sw/2}px,${ground-W*.15}px) scale(${s})`;sh.style.opacity=s
+}
+// A bone as a slightly tapered block from a to b, and a square joint block.
+function bone(a,b,w0,w1){
+ const dx=b[0]-a[0],dy=b[1]-a[1],d=Math.hypot(dx,dy)||1,nx=-dy/d,ny=dx/d,p=[[a,w0],[b,w1],[b,-w1],[a,-w0]].map(([q,w])=>(q[0]+nx*w/2).toFixed(1)+' '+(q[1]+ny*w/2).toFixed(1))
+ return 'M'+p.join('L')+'Z'
+}
+function block(x,y,r,a){
+ const p=[0,1,2,3].map(i=>{const t=a+Math.PI/4+i*Math.PI/2;return (x+Math.cos(t)*r*1.15).toFixed(1)+' '+(y+Math.sin(t)*r*1.15).toFixed(1)})
+ return 'M'+p.join('L')+'Z'
+}
 const deck=$('#deck'),faceEl=deck.querySelector('.face')
 let faceTimer
 function face(text,ms=0){
  clearTimeout(faceTimer)
- faceEl.textContent=text;faceEl.style.transform=`rotate(${FACES[text]??-90}deg)`
+ faceEl.innerHTML=FACES[text]||FACES['(:']
  if(ms)faceTimer=setTimeout(()=>face('(:'),ms)
 }
-face('(:');$('#menuDeck .face').style.transform='rotate(-90deg)'
+face('(:');$('#menuDeck .face').innerHTML=FACES['(:']
 // Quaternion (device frame) -> CSS matrix. CSS has y pointing down, so flip y.
 function matrix([w,x,y,z]){
  const r00=1-2*(y*y+z*z),r01=2*(x*y-w*z),r02=2*(x*z+w*y)
@@ -59,13 +148,46 @@ function matrix([w,x,y,z]){
 // ---- the live loop: every sensor reading flows straight into sound and picture ----
 let now={phase:'hold',q:[1,0,0,0],spin:0,g:1},playing=false,score=0
 const engine=new Engine({on:event,live:s=>{now=s;sound.live(s)},mirror:memory.stance===-1?-1:1})
-const live=$('#live'),hint=$('#hint'),shadow=$('#shadow')
+const live=$('#live'),hint=$('#hint')
+// Hit too hard: Billy is knocked flying, tumbles, bounces on the floor with
+// floppy legs, then picks himself back up.
+let rag=null
+function ragdoll(g){
+ if(reduce.matches)return
+ const W=deck.offsetWidth||200,k=Math.min(1.6,Math.max(.7,(g||8)/9)),dir=Math.random()<.5?-1:1
+ rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*(1.6+Math.random())*k,vy:-W*(4+Math.random()*2)*k,a:0,va:dir*(9+Math.random()*7)*k,bumps:0}
+}
+function ragStep(t){
+ const r=rag,W=deck.offsetWidth||200,H=deck.offsetHeight||W,dt=Math.min(.04,(t-r.last)/1000),age=(t-r.t0)/1000;r.last=t
+ if(age<1.4){
+   r.vy+=W*14*dt;r.x+=r.vx*dt;r.y+=r.vy*dt;r.a+=r.va*dt
+   const ext=Math.abs(W/2*Math.sin(r.a))+Math.abs(H/2*Math.cos(r.a)),floor=H/2-ext
+   if(r.y>floor){r.y=floor;if(r.vy>W*.6){r.vy*=-.42;r.vx*=.7;r.va=r.va*.55+r.vx/W*2;if(r.bumps++<4)sound.bonk(Math.min(1,r.vy/(-W*3)))}else{r.vy=0;r.vx*=.9;r.va*=.85}}
+   const wall=(gameBilly.stage.clientWidth||W*2)/2-W*.7
+   if(Math.abs(r.x)>wall){r.x=Math.sign(r.x)*wall;r.vx*=-.5}
+   r.rx=r.x;r.ry=r.y;r.ra=r.a
+ }else{
+   if(r.home==null){r.home=1;r.ra=Math.atan2(Math.sin(r.a),Math.cos(r.a))}
+   const e=Math.min(1,(age-1.4)/.4),k=1-e*e*(3-2*e)
+   r.x=r.rx*k;r.y=Math.min(r.ry,0)*k-Math.sin(Math.PI*e)*W*.25;r.a=r.ra*k
+   if(e>=1){rag=null;return null}
+ }
+ return r
+}
 function render(){
  const s=now
+ if(rag){
+   const t=performance.now(),r=ragStep(t)
+   if(r){
+     deck.style.transform=`translate(${r.x}px,${r.y}px) rotate(${r.a}rad)`
+     pose(gameBilly,[1,0,0,0],0,'rag',0,t,r.x,r.y,r.a)
+     return
+   }
+ }
  // Up in the air, Billy rises a little with the throw and his shadow shrinks.
  const lift=s.phase==='air'?Math.min(90,Math.max(0,(s.h??0)*140)+18):0
  deck.style.transform=reduce.matches?'':`translateY(${-lift}px) ${matrix(s.q)}`
- shadow.style.transform=`translateX(-50%) scale(${1-lift/180})`;shadow.style.opacity=1-lift/150
+ pose(gameBilly,reduce.matches?[1,0,0,0]:s.q,reduce.matches?0:lift,s.phase,s.vz??0,performance.now())
  if(s.phase==='air'){
    const turned=Math.max(...s.angles.map(Math.abs))
    live.textContent=s.name||(turned>60?Math.round(turned/10)*10+'°':'')
@@ -76,7 +198,8 @@ function render(){
 // ---- what happens on each event ----
 const WHY={bounce:'It bounced off something',hard:'It hit the floor',still:'It landed on something',face:'Caught it upside down',short:'Not all the way round'}
 function event(kind,d){
- recLog(kind,d)
+ recLog(kind,d);clipLog(kind,d)
+ if(kind==='burp'){sound.burp();face('D:',900);if(playing)stamp('Burp','');return}
  if(!playing)return
  if(kind==='takeoff'){
    sound.pip();buzz(8,90);face('O:')
@@ -114,7 +237,8 @@ function event(kind,d){
  if(kind==='fail'){
    if(rec)rec.moves++
    const banked=game.fail()
-   sound.fail();buzz([70,60,120],255);face('X(',1600)
+   sound.fail();buzz([70,60,120],255);face('X(',1900)
+   if(d.why==='hard'||d.why==='bounce')ragdoll(d.peak)
    stamp('Fail','fail');shakeScreen()
    if(banked)toast(['BANKED '+banked.score+' · '+banked.n+' TRICKS'])
    hint.classList.add('warn')
@@ -126,7 +250,7 @@ function event(kind,d){
 
 // ---- juice ----
 const fx=$('#fx'),fc=fx.getContext('2d');let parts=[]
-function tint(){const c=COLORS[memory.color||0]?.[1]||'#60ff8a';return c==='rainbow'?`hsl(${performance.now()/8%360} 100% 65%)`:c}
+function tint(){const c=COLORS[memory.color||0]?.[1]||'#a6e22e';return c==='rainbow'?`hsl(${performance.now()/8%360} 100% 65%)`:c}
 function burst(n){
  if(reduce.matches)return
  const w=innerWidth,h=innerHeight
@@ -184,16 +308,25 @@ function hud(){
  const l=game.lvl
  $('#lv').textContent='LV '+l.level;$('#xp').style.transform=`scaleX(${l.into/l.next})`
  $('#score').textContent=score
- const c=COLORS[memory.color||0]?.[1];document.documentElement.style.setProperty('--g',c==='rainbow'?'#60ff8a':c)
+ const c=COLORS[memory.color||0]?.[1];document.documentElement.style.setProperty('--g',c==='rainbow'?'#a6e22e':c)
  document.documentElement.classList.toggle('rainbow',c==='rainbow')
 }
 function frame(){
  if(playing){render();comboBar()}
+ else if(!$('#menu').hidden)idle(performance.now())
  particles()
  if(rec){const s=Math.floor((performance.now()-rec.t0)/1000);$('#recTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#recCount').textContent=rec.moves
    if(s>=240)recSave()}
  if(settingsD.open&&performance.now()-meterAt>200){meterAt=performance.now();$('#meter').textContent=now.g.toFixed(2)+' g · '+Math.round(now.spin)+'°/s · '+now.phase}
  requestAnimationFrame(frame)
+}
+// On the menu Billy just stands there, swaying and bobbing on his knees.
+function idle(t){
+ const s=t/1000,a=reduce.matches?0:.07*Math.sin(s*1.7),b=reduce.matches?0:.22*Math.sin(s*.6)
+ const q=Q.norm([Math.cos(a/2)*Math.cos(b/2),0,Math.cos(a/2)*Math.sin(b/2),Math.sin(a/2)*Math.cos(b/2)])
+ const lift=reduce.matches?0:menuBilly.deck.offsetWidth*.05*(1+Math.sin(s*3.4))/2
+ menuBilly.deck.style.transform=`translateY(${-lift}px) ${matrix(q)}`
+ pose(menuBilly,q,lift,'hold',0,t)
 }
 let meterAt=0
 const settingsD=$('#settingsD')
@@ -231,7 +364,10 @@ function onMotion(e){
  rawV=axes(r)
  if(lastSample<0)$('#status').textContent=r?.alpha==null?'Motion on, no gyro: tricks can’t be read':'Motion on'
  lastSample=t
- if(rec){const f=x=>x==null?'':Math.round(x*1e4)/1e4;rec.rows.push([Math.round((t-rec.t0)*10)/10,f(a.x),f(a.y),f(a.z),f(l?.x),f(l?.y),f(l?.z),f(r?.alpha),f(r?.beta),f(r?.gamma),f(ori[0]),f(ori[1])].join(','))}
+ {const f=x=>x==null?'':Math.round(x*1e4)/1e4
+  const row=[f(a.x),f(a.y),f(a.z),f(l?.x),f(l?.y),f(l?.z),f(r?.alpha),f(r?.beta),f(r?.gamma),f(ori[0]),f(ori[1])].join(',')
+  if(rec)rec.rows.push(Math.round((t-rec.t0)*10)/10+','+row)
+  if(playing)clipKeep(t,row)}
  const s=fromDevice(a,r,l,{apple,map,signs})
  engine.sample(t,s.a,s.v,s.lin)
 }
@@ -297,7 +433,7 @@ function fill(id){
    $('#quests').replaceChildren(...memory.quests.list.map(q=>{const d=el('div',(q.done?'✓ ':'○ ')+q.text,q.done?'done':'');d.append(el('span',q.have+'/'+q.goal));return d}))
  }
  if(id==='settingsD'){
-   $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On'
+   $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On';$('#hapticsNote').hidden=!iosTap
    $('#stance').value=String(memory.stance===-1?-1:1)
    const open=game.unlocked().length
    $('#colors').replaceChildren(...COLORS.map(([name,c,lvl],i)=>{const b=el('button',i<open?'':lvl);b.title=name;b.style.background=c==='rainbow'?'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)':c;b.disabled=i>=open;b.classList.toggle('on',(memory.color||0)===i);b.onclick=()=>{memory.color=i;save();hud();fill('settingsD')};return b}))
@@ -309,20 +445,49 @@ $('#haptics').onclick=()=>{memory.haptics=memory.haptics===false;save();buzz(30)
 $('#stance').onchange=e=>{memory.stance=+e.target.value;engine.mirror=memory.stance===-1?-1:1;save()}
 
 // ---- recorder: raw readings of real moves, saved as a file to share ----
+const recHead=kind=>[
+ '# BullyBilly motion '+kind+' v1',
+ `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=${memory.stance===-1?-1:1} tune=${JSON.stringify(TUNE)}`,
+ 't,ax,ay,az,lx,ly,lz,ra,rb,rg,ob,og']
+const evRow=(t,kind,d)=>['#ev',t,kind,d.name||'',d.why||'',d.g!=null?d.g.toFixed(2):d.peak!=null?d.peak.toFixed(2):'',d.air!=null?Math.round(d.air):'',d.angles?d.angles.map(Math.round).join(' '):''].join(',')
+const stamp16=()=>new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')
+
+// Clips: while you play, the last 30 seconds of readings are always kept (in
+// this page's memory only, never sent anywhere), so a move that was great, or
+// that Billy read wrong, can be saved after the fact with the CLIP button.
+const CLIP_MS=30000,clipRows=[],clipEvs=[]
+function clipKeep(t,row){
+ clipRows.push([t,row])
+ while(clipRows.length&&t-clipRows[0][0]>CLIP_MS)clipRows.shift()
+}
+function clipLog(kind,d){
+ if(!playing||kind==='syllable')return
+ const t=performance.now()
+ clipEvs.push([t,kind,{name:d.name,why:d.why,g:d.g,peak:d.peak,air:d.air,angles:d.angles&&[...d.angles]}])
+ while(clipEvs.length&&t-clipEvs[0][0]>CLIP_MS)clipEvs.shift()
+}
+$('#clip').onclick=()=>{
+ if(clipRows.length<30){toast(['NOTHING TO CLIP YET']);return}
+ const t0=clipRows[0][0],at=t=>Math.round((t-t0)*10)/10
+ const evs=clipEvs.filter(e=>e[0]>=t0)
+ const said=evs.filter(e=>e[1]==='land'||e[1]==='fail').map(e=>e[1]==='land'?(e[2].name||'Ollie'):'fail'+(e[2].why?' ('+e[2].why+')':''))
+ const rows=[...recHead('clip'),'# billy saw: '+(said.join(', ')||'nothing'),
+  ...[...clipRows.map(r=>[r[0],at(r[0])+','+r[1]]),...evs.map(e=>[e[0],evRow(at(e[0]),e[1],e[2])])].sort((a,b)=>a[0]-b[0]).map(r=>r[1])]
+ const tag=(said.at(-1)||'clip').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+ sound.tick()
+ shareCsv(rows,'billy-clip-'+stamp16()+'-'+tag+'.csv','Billy clip')
+}
+
 let rec=null
 function recLog(kind,d){
  if(!rec||kind==='syllable')return
- const t=Math.round((performance.now()-rec.t0)*10)/10
- rec.rows.push(['#ev',t,kind,d.name||'',d.why||'',d.g!=null?d.g.toFixed(2):d.peak!=null?d.peak.toFixed(2):'',d.air!=null?Math.round(d.air):'',d.angles?d.angles.map(Math.round).join(' '):''].join(','))
+ rec.rows.push(evRow(Math.round((performance.now()-rec.t0)*10)/10,kind,d))
 }
 $('#recStart').onclick=async()=>{
  settingsD.close()
  if(!playing)await play()
  $('#how').hidden=true
- rec={t0:performance.now(),moves:0,rows:[
-   '# BullyBilly motion recording v1',
-   `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=${memory.stance===-1?-1:1} tune=${JSON.stringify(TUNE)}`,
-   't,ax,ay,az,lx,ly,lz,ra,rb,rg,ob,og']}
+ rec={t0:performance.now(),moves:0,rows:recHead('recording')}
  $('#rec').hidden=false
 }
 $('#recCancel').onclick=()=>{rec=null;$('#rec').hidden=true}
@@ -330,10 +495,12 @@ $('#recSave').onclick=recSave
 async function recSave(){
  if(!rec)return
  const r=rec;rec=null;$('#rec').hidden=true
- const name='billy-moves-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv'
- const file=new File([r.rows.join('\n')+'\n'],name,{type:'text/csv'})
+ shareCsv(r.rows,'billy-moves-'+stamp16()+'.csv','Billy moves')
+}
+async function shareCsv(rows,name,title){
+ const file=new File([rows.join('\n')+'\n'],name,{type:'text/csv'})
  try{
-   if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:'Billy moves'});return}
+   if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title});return}
  }catch(e){if(e?.name==='AbortError'){toast(['NOT SHARED · FILE KEPT IN DOWNLOADS']);}}
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click()
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)
