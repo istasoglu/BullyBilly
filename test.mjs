@@ -99,6 +99,27 @@ for(const hz of [50,60,100,200]){
  check(r.events[0].flat,false,'tilted start'+L)
 }
 
+// ---- a real recording from an iPhone: three fast flips, a drop that bounced, a hard shake ----
+{
+ const {readFileSync}=await import('node:fs')
+ const lines=readFileSync(new URL('./tools/fixtures/flips-and-shake.csv',import.meta.url),'utf8').split(/\r?\n/)
+ const opts={apple:true,map:[0,1,2],signs:[1,1,1]},num=x=>x===''?null:+x,ev=[]
+ const e=new Engine({on:(k,d)=>ev.push({t:T,k,...d})});let T=0
+ for(const line of lines){
+   if(!line||line.startsWith('#')||line.startsWith('t,'))continue
+   const c=line.split(','),[ax,ay,az,lx,ly,lz,ra,rb,rg]=c.slice(1,10).map(num);T=+c[0]
+   const s=fromDevice({x:ax,y:ay,z:az},{alpha:ra,beta:rb,gamma:rg},lx==null?null:{x:lx,y:ly,z:lz},opts)
+   e.sample(T,s.a,s.v,s.lin)
+ }
+ const judged=ev.filter(x=>x.k==='land'||x.k==='fail')
+ check(judged.filter(x=>x.t<5200).map(x=>x.k+':'+x.name),['land:Heelflip','land:Heelflip','land:Heelflip'],'real flips')
+ check(judged.filter(x=>x.t>35000&&x.t<37500).map(x=>x.k+':'+x.why),['fail:bounce'],'real bed drop')
+ check(ev.filter(x=>x.t>43000&&x.k!=='syllable').length,0,'real shake has no throws')
+ ok(ev.filter(x=>x.t>43000&&x.k==='syllable').length>=40,'real shake babbles on every stroke')
+ const takeoffs=ev.filter(x=>x.k==='takeoff'&&x.t<5200).map(x=>x.t),impacts=ev.filter(x=>x.k==='impact'&&x.t<5200).map(x=>x.t)
+ ok(takeoffs.every((t,i)=>impacts[i]-t>=80),'real flips pip before the catch')
+}
+
 // ---- game ----
 check([1,2,3,4,9,20].map(comboMult),[1,1.5,2,2.5,5,5])
 const mem={},g=new Game(mem,()=>{})

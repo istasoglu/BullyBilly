@@ -31,8 +31,12 @@ function buzz(pattern,amp=255){
  const seq=(Array.isArray(pattern)?pattern:[pattern]).map(n=>Math.max(1,Math.round(n)))
  if(android){let at=0;seq.forEach((ms,i)=>{if(i%2===0){const when=at;setTimeout(()=>{try{android.vibrate(ms,amp)}catch{}},when)}at+=ms});return}
  if(navigator.vibrate){try{navigator.vibrate(seq)}catch{}return}
- if(iosTap){let at=0;seq.forEach((ms,i)=>{if(i%2===0){const when=at;setTimeout(()=>iosTap.click(),when);if(ms>=60)setTimeout(()=>iosTap.click(),when+50)}at+=ms})}
+ // iPhone browsers have no vibration for websites. The only tick they give is
+ // the one a switch makes when a finger taps it, so tricks can't buzz there.
 }
+// A tick for a real tap on iPhone (iOS 18 and later, with System Haptics on).
+function tapTick(){if(iosTap&&memory.haptics!==false)try{iosTap.click()}catch{}}
+addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{capture:true})
 
 // ---- Billy the board ----
 const FACES={'(:':-90,'(;':-90,'O:':-90,'0:':-90,'D:':-90,'B)':90,'X(':90}
@@ -76,7 +80,7 @@ function render(){
 // ---- what happens on each event ----
 const WHY={bounce:'It bounced off something',hard:'It hit the floor',still:'It landed on something',face:'Caught it upside down',short:'Not all the way round'}
 function event(kind,d){
- recLog(kind,d)
+ recLog(kind,d);clipLog(kind,d)
  if(!playing)return
  if(kind==='takeoff'){
    sound.pip();buzz(8,90);face('O:')
@@ -231,7 +235,10 @@ function onMotion(e){
  rawV=axes(r)
  if(lastSample<0)$('#status').textContent=r?.alpha==null?'Motion on, no gyro: tricks can’t be read':'Motion on'
  lastSample=t
- if(rec){const f=x=>x==null?'':Math.round(x*1e4)/1e4;rec.rows.push([Math.round((t-rec.t0)*10)/10,f(a.x),f(a.y),f(a.z),f(l?.x),f(l?.y),f(l?.z),f(r?.alpha),f(r?.beta),f(r?.gamma),f(ori[0]),f(ori[1])].join(','))}
+ {const f=x=>x==null?'':Math.round(x*1e4)/1e4
+  const row=[f(a.x),f(a.y),f(a.z),f(l?.x),f(l?.y),f(l?.z),f(r?.alpha),f(r?.beta),f(r?.gamma),f(ori[0]),f(ori[1])].join(',')
+  if(rec)rec.rows.push(Math.round((t-rec.t0)*10)/10+','+row)
+  if(playing)clipKeep(t,row)}
  const s=fromDevice(a,r,l,{apple,map,signs})
  engine.sample(t,s.a,s.v,s.lin)
 }
@@ -297,7 +304,7 @@ function fill(id){
    $('#quests').replaceChildren(...memory.quests.list.map(q=>{const d=el('div',(q.done?'✓ ':'○ ')+q.text,q.done?'done':'');d.append(el('span',q.have+'/'+q.goal));return d}))
  }
  if(id==='settingsD'){
-   $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On'
+   $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On';$('#hapticsNote').hidden=!iosTap
    $('#stance').value=String(memory.stance===-1?-1:1)
    const open=game.unlocked().length
    $('#colors').replaceChildren(...COLORS.map(([name,c,lvl],i)=>{const b=el('button',i<open?'':lvl);b.title=name;b.style.background=c==='rainbow'?'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)':c;b.disabled=i>=open;b.classList.toggle('on',(memory.color||0)===i);b.onclick=()=>{memory.color=i;save();hud();fill('settingsD')};return b}))
@@ -309,20 +316,49 @@ $('#haptics').onclick=()=>{memory.haptics=memory.haptics===false;save();buzz(30)
 $('#stance').onchange=e=>{memory.stance=+e.target.value;engine.mirror=memory.stance===-1?-1:1;save()}
 
 // ---- recorder: raw readings of real moves, saved as a file to share ----
+const recHead=kind=>[
+ '# BullyBilly motion '+kind+' v1',
+ `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=${memory.stance===-1?-1:1} tune=${JSON.stringify(TUNE)}`,
+ 't,ax,ay,az,lx,ly,lz,ra,rb,rg,ob,og']
+const evRow=(t,kind,d)=>['#ev',t,kind,d.name||'',d.why||'',d.g!=null?d.g.toFixed(2):d.peak!=null?d.peak.toFixed(2):'',d.air!=null?Math.round(d.air):'',d.angles?d.angles.map(Math.round).join(' '):''].join(',')
+const stamp16=()=>new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')
+
+// Clips: while you play, the last 30 seconds of readings are always kept (in
+// this page's memory only, never sent anywhere), so a move that was great, or
+// that Billy read wrong, can be saved after the fact with the CLIP button.
+const CLIP_MS=30000,clipRows=[],clipEvs=[]
+function clipKeep(t,row){
+ clipRows.push([t,row])
+ while(clipRows.length&&t-clipRows[0][0]>CLIP_MS)clipRows.shift()
+}
+function clipLog(kind,d){
+ if(!playing||kind==='syllable')return
+ const t=performance.now()
+ clipEvs.push([t,kind,{name:d.name,why:d.why,g:d.g,peak:d.peak,air:d.air,angles:d.angles&&[...d.angles]}])
+ while(clipEvs.length&&t-clipEvs[0][0]>CLIP_MS)clipEvs.shift()
+}
+$('#clip').onclick=()=>{
+ if(clipRows.length<30){toast(['NOTHING TO CLIP YET']);return}
+ const t0=clipRows[0][0],at=t=>Math.round((t-t0)*10)/10
+ const evs=clipEvs.filter(e=>e[0]>=t0)
+ const said=evs.filter(e=>e[1]==='land'||e[1]==='fail').map(e=>e[1]==='land'?(e[2].name||'Ollie'):'fail'+(e[2].why?' ('+e[2].why+')':''))
+ const rows=[...recHead('clip'),'# billy saw: '+(said.join(', ')||'nothing'),
+  ...[...clipRows.map(r=>[r[0],at(r[0])+','+r[1]]),...evs.map(e=>[e[0],evRow(at(e[0]),e[1],e[2])])].sort((a,b)=>a[0]-b[0]).map(r=>r[1])]
+ const tag=(said.at(-1)||'clip').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')
+ sound.tick()
+ shareCsv(rows,'billy-clip-'+stamp16()+'-'+tag+'.csv','Billy clip')
+}
+
 let rec=null
 function recLog(kind,d){
  if(!rec||kind==='syllable')return
- const t=Math.round((performance.now()-rec.t0)*10)/10
- rec.rows.push(['#ev',t,kind,d.name||'',d.why||'',d.g!=null?d.g.toFixed(2):d.peak!=null?d.peak.toFixed(2):'',d.air!=null?Math.round(d.air):'',d.angles?d.angles.map(Math.round).join(' '):''].join(','))
+ rec.rows.push(evRow(Math.round((performance.now()-rec.t0)*10)/10,kind,d))
 }
 $('#recStart').onclick=async()=>{
  settingsD.close()
  if(!playing)await play()
  $('#how').hidden=true
- rec={t0:performance.now(),moves:0,rows:[
-   '# BullyBilly motion recording v1',
-   `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=${memory.stance===-1?-1:1} tune=${JSON.stringify(TUNE)}`,
-   't,ax,ay,az,lx,ly,lz,ra,rb,rg,ob,og']}
+ rec={t0:performance.now(),moves:0,rows:recHead('recording')}
  $('#rec').hidden=false
 }
 $('#recCancel').onclick=()=>{rec=null;$('#rec').hidden=true}
@@ -330,10 +366,12 @@ $('#recSave').onclick=recSave
 async function recSave(){
  if(!rec)return
  const r=rec;rec=null;$('#rec').hidden=true
- const name='billy-moves-'+new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')+'.csv'
- const file=new File([r.rows.join('\n')+'\n'],name,{type:'text/csv'})
+ shareCsv(r.rows,'billy-moves-'+stamp16()+'.csv','Billy moves')
+}
+async function shareCsv(rows,name,title){
+ const file=new File([rows.join('\n')+'\n'],name,{type:'text/csv'})
  try{
-   if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:'Billy moves'});return}
+   if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title});return}
  }catch(e){if(e?.name==='AbortError'){toast(['NOT SHARED · FILE KEPT IN DOWNLOADS']);}}
  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=name;document.body.append(a);a.click()
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000)

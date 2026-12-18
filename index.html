@@ -64,6 +64,9 @@ nav button{font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.08em;backgrou
 #live{position:absolute;left:0;right:0;top:calc(50% + min(44vw,27dvh,240px)*1.12 + 10px);text-align:center;font:400 min(9vw,40px)/1 Anton,Impact,sans-serif;letter-spacing:.04em;color:#fff;opacity:0;text-shadow:0 0 14px var(--g);transition:opacity .08s;pointer-events:none;text-transform:uppercase}
 #hint{position:absolute;left:0;right:0;bottom:max(46px,calc(env(safe-area-inset-bottom) + 30px));text-align:center;font:700 13px ui-monospace,Menlo,monospace;letter-spacing:1.5px;color:var(--dim);text-transform:uppercase;margin:0;padding:0 20px}
 #hint.warn{color:var(--red)}
+#clip{position:absolute;right:16px;top:calc(max(14px,env(safe-area-inset-top)) + 62px);z-index:2;border-radius:999px;border:1.5px solid #5a1f1f;background:#140808cc;color:#ffd9d9;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:1.5px;padding:9px 14px}
+#clip::before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--red);margin-right:7px;vertical-align:1px;animation:recdot 1.6s infinite}
+@keyframes recdot{50%{opacity:.25}}
 #xpbar{position:absolute;left:22%;right:22%;bottom:max(24px,calc(env(safe-area-inset-bottom) + 10px));height:3px;background:#17231c;border-radius:2px;overflow:hidden}
 #xp{display:block;height:100%;background:var(--g);transform-origin:left;transition:transform .6s}
 
@@ -126,6 +129,7 @@ a{color:var(--g)}
  <div class=stage><div class=shadow id=shadow></div><div class=deck id=deck></div></div>
  <header><button id=exit aria-label="Back to menu">✕</button><div id=score>0</div><div id=lv>LV 1</div></header>
  <div id=combo><div id=segs></div><b id=mult>×1</b><i id=drain></i></div>
+ <button id=clip aria-label="Save the last 30 seconds as a clip">CLIP</button>
  <div id=live></div>
  <p id=hint>Start flat, screen up</p>
  <div id=xpbar><span id=xp></span></div>
@@ -153,6 +157,7 @@ a{color:var(--g)}
 <dialog id=settingsD><header><h2>SETTINGS</h2><button data-close>Done</button></header>
  <div class=rowx><span>Sound</span><button id=sound>On</button></div>
  <div class=rowx><span>Vibration</span><button id=haptics>On</button></div>
+ <small id=hapticsNote hidden>iPhone browsers don't let websites vibrate, so tricks can't buzz here. Buttons give a small tick.</small>
  <div class=rowx><span>Stance</span><select id=stance><option value="1">Regular</option><option value="-1">Goofy</option></select></div>
  <h3>COLOR</h3><div id=colors></div>
  <h3>MOTION</h3><div id=status>Not started</div><div id=meter></div>

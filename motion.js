@@ -80,8 +80,10 @@ export const Q={
 
 export const TUNE={
  AIR_IN:.35,      // below this much g the phone is falling freely
- SPIN_AIR:.62,    // a fast spin presses the sensor outward, so a spinning phone in the air reads up to about this
- SPIN_FAST:450,   // deg/s that counts as a fast spin
+ SPIN_FAST:400,   // deg/s that counts as a fast spin
+ FLING_R:.06,     // the sensor sits up to this many metres from the phone's middle
+ FLING_ALONG:.35, // in the air the outward push is square to the spin axis (in g)
+ FLING_STEADY:.5, // and stays put on the phone, where gravity in a turning hand swings round
  AIR_N:2,         // readings in a row to call it a throw
  PRE_MS:160,      // turning just before release still counts toward the trick
  TAKEOFF_MS:55,   // falling this long is a throw (the pip plays then)
@@ -91,11 +93,11 @@ export const TUNE={
  SOFT_G:.85,      // or above this, three readings in a row
  SURE_MS:200,     // a catch is called this soon at the latest
  BOUNCE_G:.42,    // falling again right after the hit: it bounced off a bed or the floor
- HARD_G:6,        // a hit this hard is the floor, not a hand
+ HARD_G:8,        // a hit this hard is the floor, not a hand (catches reach about 6)
  STILL_SPIN:4,    // a hand is never this still; a bed or a floor is
  STILL_G:.04,
  STILL_MS:80,
- FACE_UP:.3,      // screen must face at least this much up when caught
+ FACE_UP:-.3,     // caught with the screen facing down more than this is a fail (on its edge is fine: the hand grabs it any way)
  COOL_MS:450,     // after a verdict, ignore the shaking that follows
  SYL_HI:.8, SYL_LO:.4, SYL_GAP:55, // shake syllables
  PUSH_DEAD:.12, PUSH_LEAK:.35, MAX_V0:8,
@@ -104,6 +106,19 @@ export const TUNE={
 // The engine. Feed it every reading with sample(); it calls
 //   live(state)          on every reading
 //   on(kind,data)        for 'takeoff', 'impact', 'land', 'fail', 'syllable'
+// A spinning phone in the air still feels a push, because the sensor sits a few
+// centimetres off its middle and the spin flings it outward. That push points
+// square to the spin axis and stays put on the phone. In a hand that turns the
+// phone, gravity swings round instead, or lies along the axis.
+export function flung(a,v,g,spin,prevA,dt){
+ if(spin<TUNE.SPIN_FAST||!prevA)return false
+ const w=spin*Math.PI/180
+ if(g>TUNE.AIR_IN+w*w*TUNE.FLING_R/9.81)return false
+ if(Math.abs(a[0]*v[0]+a[1]*v[1]+a[2]*v[2])/spin>TUNE.FLING_ALONG)return false
+ const da=Math.hypot(a[0]-prevA[0],a[1]-prevA[1],a[2]-prevA[2])
+ return da<Math.max(.06,TUNE.FLING_STEADY*g*w*dt)
+}
+
 export class Engine{
  constructor({on=()=>{},live=()=>{},mirror=1}={}){
    this.on=on;this.live=live;this.mirror=mirror
@@ -112,7 +127,7 @@ export class Engine{
  reset(){
    this.last=null;this.phase='hold';this.buf=[];this.low=0;this.soft=0
    this.air=null;this.hit=null;this.coolUntil=0
-   this.up=1;this.upAvg=1;this.energy=0;this.shakeHi=false;this.lastSyl=-Infinity;this.syls=[];this.push=0;this.lowAt=0
+   this.up=1;this.upAvg=1;this.energy=0;this.shakeHi=false;this.lastSyl=-Infinity;this.syls=[];this.push=0;this.lowAt=0;this.prevA=null;this.sylPeak=0;this.sylLow=0
  }
  sample(t,a,v,lin=null){
    if(![t,...a,...v].every(Number.isFinite))return
@@ -120,6 +135,7 @@ export class Engine{
    const dt=this.last===null?1/60:Math.min(.06,(t-this.last)/1000)
    this.last=t
    const g=Math.hypot(...a),spin=Math.hypot(...v)
+   const prevA=this.prevA;this.prevA=a
    // Which way the screen faces, from gravity, only when gravity is all it feels.
    if(g>.8&&g<1.2)this.up=a[2]/g
    if(this.phase==='hold')this.upAvg+=(this.up-this.upAvg)*(1-Math.exp(-dt/.25))
@@ -133,14 +149,24 @@ export class Engine{
    this.buf.push({t,dt,g,v,spin});while(this.buf.length&&t-this.buf[0].t>400)this.buf.shift()
    let syllable=false
    if(this.phase==='hold'){
-     this.holdStep(t,g,v,spin)
+     this.holdStep(t,dt,g,a,v,spin,prevA)
      if(this.phase==='hold'&&t>=this.coolUntil){
        // A jolt is the hand pushing: not the light moment of a fall.
        const jolt=g>.6?e:0
-       if(jolt>TUNE.SYL_HI&&!this.shakeHi){this.shakeHi=true;if(t-this.lastSyl>TUNE.SYL_GAP){this.lastSyl=t;this.syls=[...this.syls.filter(x=>t-x<600),t];syllable=true;this.on('syllable',{energy:this.energy})}}
-       if(jolt<TUNE.SYL_LO)this.shakeHi=false
+       // One syllable per stroke. A hard shake never drops back near zero
+       // between strokes, so a stroke ends when the push falls well below its own peak.
+       if(this.shakeHi){
+         this.sylPeak=Math.max(this.sylPeak,jolt)
+         if(jolt<Math.max(TUNE.SYL_LO,this.sylPeak*.55)){this.shakeHi=false;this.sylLow=jolt}
+       }else{
+         this.sylLow=Math.min(this.sylLow,jolt)
+         if(jolt>TUNE.SYL_HI&&jolt-this.sylLow>.5){
+           this.shakeHi=true;this.sylPeak=jolt
+           if(t-this.lastSyl>TUNE.SYL_GAP){this.lastSyl=t;this.syls=[...this.syls.filter(x=>t-x<600),t];syllable=true;this.on('syllable',{energy:this.energy})}
+         }
+       }
      }
-   }else if(this.phase==='air')this.airStep(t,dt,g,v,spin)
+   }else if(this.phase==='air')this.airStep(t,dt,g,a,v,spin)
    else if(this.phase==='hit')this.hitStep(t,dt,g,v,spin)
    this.emit(t,g,spin,syllable)
  }
@@ -154,31 +180,39 @@ export class Engine{
    }
    this.live(s)
  }
- holdStep(t,g,v,spin){
+ holdStep(t,dt,g,a,v,spin,prevA){
    if(t<this.coolUntil){this.low=0;return}
-   // Leaving the hand: free fall, or the lighter reading of a phone spinning in the air.
-   const light=g<TUNE.AIR_IN||(g<TUNE.SPIN_AIR&&spin>TUNE.SPIN_FAST)
+   // Leaving the hand: free fall, or a phone spinning in the air.
+   const fling=flung(a,v,g,spin,prevA,dt),light=g<TUNE.AIR_IN||fling
    if(!light){this.low=0;return}
-   if(!this.low++)this.lowAt=t
+   if(!this.low++){this.lowAt=t;this.lightA=[0,0,0];this.lightN=0}
+   for(let k=0;k<3;k++)this.lightA[k]+=a[k];this.lightN++
    // Shaking also dips below 1 g for a moment on every stroke: while shaking,
    // only a longer fall counts as a throw.
-   const shaking=this.syls.filter(s=>t-s<600).length>=2
+   // A steady fast spin is never a shake: the flick before it only looks like one.
+   const shaking=!fling&&this.syls.filter(s=>t-s<600).length>=2
    if(this.low<TUNE.AIR_N||t-this.lowAt<(shaking?TUNE.SHAKE_AIR_MS:TUNE.TAKEOFF_MS))return
    // Count the turn from just before release: the flick starts the spin.
    const pre=this.buf,angles=[0,0,0]
    let from=pre.length-1
-   while(from>0&&t-pre[from-1].t<=TUNE.PRE_MS&&pre[from-1].spin>120)from--
-   for(let i=from;i<pre.length;i++)for(let k=0;k<3;k++)angles[k]+=pre[i].v[k]*pre[i].dt
+   while(from>0&&this.lowAt-pre[from-1].t<=TUNE.PRE_MS&&pre[from-1].spin>120)from--
+   const axis=[0,0,0]
+   for(let i=from;i<pre.length;i++)for(let k=0;k<3;k++){angles[k]+=pre[i].v[k]*pre[i].dt;if(pre[i].t>=this.lowAt)axis[k]+=pre[i].v[k]*pre[i].dt}
    const t0=this.lowAt
-   this.air={t0,angles,v0:Math.min(TUNE.MAX_V0,this.push),flat:this.upAvg>.5}
+   // What the sensor feels while flying: nothing, or the steady outward push of a spin.
+   const base=this.lightA.map(x=>x/this.lightN)
+   this.air={t0,angles,axis,base,v0:Math.min(TUNE.MAX_V0,this.push),flat:this.upAvg>.5}
    this.phase='air';this.soft=0
    this.on('takeoff',{flat:this.air.flat})
  }
- airStep(t,dt,g,v,spin){
+ airStep(t,dt,g,a,v,spin){
    const f=this.air
-   for(let k=0;k<3;k++)f.angles[k]+=v[k]*dt
-   this.soft=g>TUNE.SOFT_G?this.soft+1:0
-   if(g<TUNE.CATCH_G&&this.soft<3)return
+   for(let k=0;k<3;k++){f.angles[k]+=v[k]*dt;f.axis[k]+=v[k]*dt}
+   // A hit is a push the flight alone does not explain.
+   const d=Math.hypot(a[0]-f.base[0],a[1]-f.base[1],a[2]-f.base[2])
+   if(d<.4)for(let k=0;k<3;k++)f.base[k]+=(a[k]-f.base[k])*.3
+   this.soft=d>TUNE.SOFT_G?this.soft+1:0
+   if(d<TUNE.CATCH_G&&this.soft<3)return
    // It hit something: a hand, a bed, the floor. React now, judge in a moment.
    const air=t-f.t0
    if(air<TUNE.MIN_AIR&&Math.max(...f.angles.map(Math.abs))<90){this.phase='hold';this.air=null;this.low=0;this.on('cancel',{});return}
@@ -189,7 +223,12 @@ export class Engine{
  hitStep(t,dt,g,v,spin){
    const h=this.hit,f=this.air,since=t-h.t
    // The first readings after the hit still carry the end of the turn.
-   if(since<60&&spin>60)for(let k=0;k<3;k++)f.angles[k]+=v[k]*dt
+   // Only the part that carries on the spin of the flight: the catching hand
+   // twists the phone too, and that is not the trick.
+   if(since<60&&spin>60){
+     const n=Math.hypot(...f.axis)
+     if(n>30){const u=f.axis.map(x=>x/n),p=(v[0]*u[0]+v[1]*u[1]+v[2]*u[2])*dt;if(p>0)for(let k=0;k<3;k++)f.angles[k]+=p*u[k]}
+   }
    h.peak=Math.max(h.peak,g)
    if(g>.8&&g<1.25)h.up.push(this.up)
    h.still=spin<TUNE.STILL_SPIN&&Math.abs(g-1)<TUNE.STILL_G?h.still+dt*1000:0
