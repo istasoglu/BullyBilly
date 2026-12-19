@@ -265,6 +265,32 @@ function event(kind,d){
 }
 
 // ---- juice ----
+// The tiled floor, drawn once in perspective on a small canvas (a huge 3D-tilted
+// element here made iPhone Safari run out of memory and reload the page on zoom).
+function drawFloor(){
+ const c=$('#floor');if(!c?.getContext)return
+ const W=c.clientWidth||innerWidth,H=c.clientHeight||innerHeight*.44,d=Math.min(2,devicePixelRatio||1)
+ c.width=Math.round(W*d);c.height=Math.round(H*d)
+ const g=c.getContext('2d');g.setTransform(d,0,0,d,0,0)
+ const K=H*2.2,f=K/1.5,cx=W/2,y=z=>K/z-K/60
+ g.fillStyle='#d3dadb';g.fillRect(0,0,W,H)
+ g.strokeStyle='#26303a';g.lineCap='butt'
+ for(let z=2.2;z<60;z++){const Y=y(z);if(Y<0)break;g.globalAlpha=Math.min(.5,4/z);g.lineWidth=Math.max(.6,5/z);g.beginPath();g.moveTo(0,Y);g.lineTo(W,Y);g.stroke()}
+ g.globalAlpha=.45;g.lineWidth=1.4
+ for(let X=-40;X<=40;X++){const x0=cx+X*f/2.2;g.beginPath();g.moveTo(cx+X*f/60,y(60));g.lineTo(x0,y(2.2));g.stroke()}
+ g.globalAlpha=1
+ const fade=g.createLinearGradient(0,0,0,H*.3);fade.addColorStop(0,'#d3dadb');fade.addColorStop(1,'#d3dadb00')
+ g.fillStyle=fade;g.fillRect(0,0,W,H*.3)
+}
+drawFloor();addEventListener('resize',drawFloor)
+// iPhone Safari zooms on a quick double tap even with zooming turned off; a second
+// tap within 350 ms is kept from becoming a zoom. Pinch zoom is blocked as well.
+let lastTouch=0
+document.addEventListener('touchend',e=>{const t=e.timeStamp;if(t-lastTouch<350&&!e.target.closest?.('input,select,textarea'))e.preventDefault();lastTouch=t},{passive:false})
+for(const ev of ['gesturestart','gesturechange','dblclick'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false})
+// Any touch wakes the sound if the browser put it to sleep (iPhone does this after calls,
+// other apps' audio or locking the screen). A touch is the only time it may.
+addEventListener('pointerdown',()=>sound.wake(),{capture:true})
 const fx=$('#fx'),fc=fx.getContext('2d');let parts=[]
 function tint(){const c=COLORS[memory.color||0]?.[1]||'#a6e22e';return c==='rainbow'?`hsl(${performance.now()/8%360} 100% 65%)`:c}
 function burst(n){
