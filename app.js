@@ -10,7 +10,7 @@ const android=window.BillyAndroid
 if(android)$('#getApp')?.remove()
 
 // ---- memory (same key as before, so levels and tricks carry over) ----
-let memory={total:0,best:0,book:{},combo:0,stance:1,mute:false,haptics:true}
+let memory={total:0,best:0,book:{},combo:0,mute:false,haptics:true}
 try{Object.assign(memory,JSON.parse(localStorage.pip3))}catch{}
 function save(){try{localStorage.pip3=JSON.stringify(memory)}catch{}}
 const game=new Game(memory,save)
@@ -161,6 +161,13 @@ function block(x,y,r,a){
  const p=[0,1,2,3].map(i=>{const t=a+Math.PI/4+i*Math.PI/2;return (x+Math.cos(t)*r*1.15).toFixed(1)+' '+(y+Math.sin(t)*r*1.15).toFixed(1)})
  return 'M'+p.join('L')+'Z'
 }
+// Blocky 5 x 7 pixel letters, the same style as Billy's face, for the menu's headings.
+const GLYPH={A:'01110100011000111111100011000110001',B:'11110100011000111110100011000111110',C:'01111100001000010000100001000001111',D:'11110100011000110001100011000111110',E:'11111100001000011110100001000011111',F:'11111100001000011110100001000010000',G:'01111100001000010111100011000101111',H:'10001100011000111111100011000110001',I:'11111001000010000100001000010011111',K:'10001100101010011000101001001010001',L:'10000100001000010000100001000011111',M:'10001110111010110001100011000110001',N:'10001110011010110011100011000110001',O:'01110100011000110001100011000101110',P:'11110100011000111110100001000010000',Q:'01110100011000110001101011001001101',R:'11110100011000111110101001001010001',S:'01111100001000001110000010000111110',T:'11111001000010000100001000010000100',U:'10001100011000110001100011000101110',V:'10001100011000110001100010101000100',W:'10001100011000110101101011101110001',X:'10001100010101000100010101000110001',Y:'10001100010101000100001000010000100',' ':'00000000000000000000000000000000000'}
+function pixelText(str){
+ let d='';[...str.toUpperCase()].forEach((ch,i)=>{const g=GLYPH[ch]||GLYPH[' '];for(let k=0;k<35;k++)if(g[k]==='1')d+=`M${i*6+k%5} ${Math.floor(k/5)}h1v1h-1z`})
+ return `<svg viewBox="0 0 ${str.length*6-1} 7" aria-hidden=true><path d="${d}"/></svg>`
+}
+document.querySelectorAll('.px').forEach(e=>{if(e.textContent)e.innerHTML=pixelText(e.textContent.trim())})
 const deck=$('#deck'),faceEl=deck.querySelector('.face')
 let faceTimer
 function face(text,ms=0){
@@ -180,14 +187,16 @@ function matrix([w,x,y,z]){
 
 // ---- the live loop: every sensor reading flows straight into sound and picture ----
 let now={phase:'hold',q:[1,0,0,0],spin:0,g:1},playing=false,score=0
-const engine=new Engine({on:event,live:s=>{now=s;sound.live(s)},mirror:memory.stance===-1?-1:1})
+const engine=new Engine({on:event,live:s=>{now=s;sound.live(s)},mirror:1})
 const live=$('#live'),hint=$('#hint')
 // Hit too hard: Billy is knocked flying, tumbles, bounces on the floor with
 // floppy legs, then picks himself back up.
 let rag=null
-function ragdoll(g){
+function ragdoll(g,limp=false){
  if(reduce.matches)return
  const W=deck.offsetWidth||200,k=Math.min(1.6,Math.max(.7,(g||8)/9)),dir=Math.random()<.5?-1:1
+ // Unplugged: no kick, he just goes limp and keels over.
+ if(limp){rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*.4,vy:-W*.8,a:0,va:dir*4.5,bumps:0};return}
  rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*(1.6+Math.random())*k,vy:-W*(4+Math.random()*2)*k,a:0,va:dir*(9+Math.random()*7)*k,bumps:0}
 }
 function ragStep(t){
@@ -498,7 +507,7 @@ function plugStep(t){
  }
  plugDraw()
 }
-function plugReset(){Object.assign(P,{x:0,y:22,vx:0,vy:0,drag:null,armed:false,gone:0,spin:0});plugEl.classList.remove('armed');plugEl.style.visibility=''}
+function plugReset(){deck.classList.remove('off');rag=null;Object.assign(P,{x:0,y:22,vx:0,vy:0,drag:null,armed:false,gone:0,spin:0});plugEl.classList.remove('armed');plugEl.style.visibility=''}
 plugEl.addEventListener('pointerdown',e=>{
  if(P.gone)return
  e.preventDefault();sound.wake();try{plugEl.setPointerCapture(e.pointerId)}catch{}
@@ -519,9 +528,10 @@ function plugUp(){
  P.drag=null
  if(P.armed){
    P.gone=1;P.spin=Math.atan2(-P.y,-P.x)*180/Math.PI+90;P.vx=P.x*5;P.vy=P.y*5-500
-   sound.unplug();face('X(',600);setTimeout(()=>{showMenu();plugReset()},420)
+   // Everything goes dead: the screen switches off and Billy collapses, then back to the menu.
+   sound.unplug();deck.classList.add('off');ragdoll(0,true);setTimeout(()=>{showMenu();plugReset()},1350)
  }else{
-   if(P.moved<8)toast(['PULL THE CORD TO QUIT'])
+   if(P.moved<8)toast(['PULL THE PLUG TO QUIT'])
    P.vx*=.6;P.vy*=.6
  }
 }
@@ -549,7 +559,6 @@ function fill(id){
  }
  if(id==='settingsD'){
    $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On';$('#hapticsNote').hidden=!iosTap
-   $('#stance').value=String(memory.stance===-1?-1:1)
    $('#skins').replaceChildren(...[['billy','Billy'],['willy','Willy (evil)']].map(([k,n])=>{const b=el('button',n);b.classList.toggle('on',skinOf()===k);b.onclick=()=>{memory.skin=k;save();hud();face('(:');menuFace();fill('settingsD')};return b}))
    const open=game.unlocked().length
    $('#colors').replaceChildren(...COLORS.map(([name,c,lvl],i)=>{const b=el('button',i<open?'':lvl);b.title=name;b.style.background=c==='rainbow'?'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)':c;b.disabled=i>=open;b.classList.toggle('on',(memory.color||0)===i);b.onclick=()=>{memory.color=i;save();hud();fill('settingsD')};return b}))
@@ -559,12 +568,11 @@ function fill(id){
 $('#soundReset').onclick=()=>{sound.reset();setTimeout(()=>sound.tick(),120);toast(['SOUND RESTARTED'])}
 $('#sound').onclick=()=>{memory.mute=!memory.mute;save();if(!memory.mute){sound.unlock();sound.tick()}else sound.stop();fill('settingsD')}
 $('#haptics').onclick=()=>{memory.haptics=memory.haptics===false;save();buzz(30);fill('settingsD')}
-$('#stance').onchange=e=>{memory.stance=+e.target.value;engine.mirror=memory.stance===-1?-1:1;save()}
 
 // ---- recorder: raw readings of real moves, saved as a file to share ----
 const recHead=kind=>[
  '# BullyBilly motion '+kind+' v1',
- `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=${memory.stance===-1?-1:1} tune=${JSON.stringify(TUNE)}`,
+ `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=1 tune=${JSON.stringify(TUNE)}`,
  't,ax,ay,az,lx,ly,lz,ra,rb,rg,ob,og']
 const evRow=(t,kind,d)=>['#ev',t,kind,d.name||'',d.why||'',d.g!=null?d.g.toFixed(2):d.peak!=null?d.peak.toFixed(2):'',d.air!=null?Math.round(d.air):'',d.angles?d.angles.map(Math.round).join(' '):''].join(',')
 const stamp16=()=>new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')

@@ -49,28 +49,37 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 
 /* Menu */
 #menu{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(28px,env(safe-area-inset-top)) 22px max(26px,env(safe-area-inset-bottom))}
-.brand{display:flex;flex-direction:column;align-items:center;line-height:.86;font-size:min(22vw,11dvh);color:#fff;text-shadow:0 .05em 0 #000,0 0 .25em var(--g);-webkit-text-stroke:.03em #000;paint-order:stroke fill}
-.brand span:last-child{color:var(--g)}
+.brand{position:relative;display:flex;margin:0;flex-direction:column;align-items:center;gap:min(2.2vw,1.2dvh);margin-top:max(8px,env(safe-area-inset-top));padding:min(5vw,2.6dvh) min(7vw,3.6dvh);background:#1d2126;border:min(2.4vw,1.3dvh) solid #fbfbf8;border-radius:16px;box-shadow:0 0 0 1.5px #8d929b,0 5px 0 #c2c5cb;font-size:min(10vw,5.4dvh);color:var(--g)}
+.brand::before{content:'';position:absolute;left:10px;top:9px;width:16px;height:4px;border-radius:1px;background:#e8423a}
+.brand .px:first-child{color:#eeeee9}
+.brand .px svg{filter:drop-shadow(0 0 .09em currentColor)}
+.px svg{display:block;height:1em;width:auto;fill:currentColor;shape-rendering:crispEdges;overflow:visible}
 #menu .stage{flex:1;min-height:0}
 #menu .deck{--w:min(30vw,14dvh,150px)}
-.big{font:400 min(13vw,58px)/1 Anton,Impact,sans-serif;letter-spacing:.06em;color:#000;background:var(--g);width:min(84vw,360px);padding:16px 0 13px;border-radius:18px;box-shadow:0 6px 0 #5f8a14,0 0 36px #a6e22e55}
-.big:active{transform:translateY(4px);box-shadow:0 2px 0 #1f7a3e}
+.big{display:grid;place-items:center;font-size:min(10vw,44px);color:var(--g);background:#1d2126;width:min(84vw,360px);padding:20px 0;border:7px solid #fbfbf8;border-radius:18px;box-shadow:0 0 0 1.5px #8d929b,0 6px 0 #c2c5cb}
+.big .px svg{filter:drop-shadow(0 0 .08em var(--g))}
+.big:active{transform:translateY(4px);box-shadow:0 0 0 1.5px #8d929b,0 2px 0 #c2c5cb}
 nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(84vw,360px);margin-top:14px}
-nav button{font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.08em;background:#111a15;border:1.5px solid #24392c;padding:14px 0 12px;color:var(--g)}
-#menuStats{margin-top:12px;text-align:center;min-height:1.5em;color:var(--ink)}
+nav button{display:grid;place-items:center;font-size:13px;background:linear-gradient(#ffffff,#e9e9ed);border:1.5px solid #8d929b;padding:15px 0;color:#1d2126;box-shadow:0 4px 0 #c2c5cb;border-radius:12px}
+nav button:active{transform:translateY(3px);box-shadow:0 1px 0 #c2c5cb}
+#menuStats{margin-top:12px;text-align:center;min-height:1.5em;color:#3d434b;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:1px}
 
 /* Play */
 #game header{position:absolute;top:0;left:0;right:0;padding:max(14px,env(safe-area-inset-top)) 16px 0;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;z-index:2}
-#exit{width:34px;height:34px;margin:7px;border-radius:8px;background:linear-gradient(#fbfbf8,#e4e4df);border:1.5px solid #8d929b;box-shadow:0 2px 0 #0002;position:relative}
-#exit::before,#exit::after{content:'';position:absolute;top:10px;width:4px;height:10px;border-radius:2px;background:#4a4f57}#exit::before{left:10px}#exit::after{right:10px}
+#exit{width:40px;height:40px;margin:4px;border-radius:50%;background:radial-gradient(circle at 50% 50%,#cfd1d6 0 44%,#f6f6f3 46%);border:1.5px solid #8d929b;box-shadow:0 2px 0 #0002,inset 0 0 0 4px #f6f6f3;position:relative}
+#exit::before,#exit::after{content:'';position:absolute;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:#2a2d33;box-shadow:inset 0 1px 1px #000}#exit::before{left:11px}#exit::after{right:11px}
 #cord{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:4;overflow:visible}
 #cord path{fill:none;stroke:#2c2f2d;stroke-linecap:round}
-#plug{position:fixed;left:0;top:0;margin-left:-16px;width:32px;height:42px;padding:0;transform-origin:16px 0;z-index:5;touch-action:none;cursor:grab;border-radius:8px 8px 11px 11px;background:linear-gradient(#ffffff,#dcdce2);border:1.5px solid #8d929b;box-shadow:0 3px 0 #0003;transition:background .12s,border-color .12s}
-#plug::before{content:'';position:absolute;left:50%;top:-6px;width:12px;height:8px;margin-left:-6px;background:#2c2f2d;border-radius:3px 3px 1px 1px}
-#plug::after{content:'';position:absolute;left:6px;right:6px;bottom:7px;height:3px;border-radius:2px;background:#c3c5cc;box-shadow:0 -6px 0 #c3c5cc}
-#plug i{position:absolute;left:50%;top:9px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:var(--g);box-shadow:0 0 7px var(--g)}
-#plug.armed{background:linear-gradient(#ff9a8a,#e8432e);border-color:#8f2015}
-#plug.armed i{background:#fff;box-shadow:0 0 9px #fff}
+#plug{position:fixed;left:0;top:0;margin-left:-19px;width:38px;height:58px;padding:0;border:0;background:none;transform-origin:19px 0;z-index:5;touch-action:none;cursor:grab;filter:drop-shadow(0 3px 0 #0003)}
+#plug svg{display:block;width:100%;height:100%;overflow:visible}
+#plug .body{fill:url(#plugBody);stroke:#80858e;stroke-width:1.5;transition:fill .12s}
+#plug .grip{stroke:#b3b6bd;stroke-width:1.5;stroke-linecap:round}
+#plug .pin{fill:url(#plugPin);stroke:#6d727b;stroke-width:1}
+#plug .boot{fill:#2c2f2d}
+#plug.armed .body{fill:#e8432e;stroke:#8f2015}#plug.armed .grip{stroke:#ff9a8a}
+.deck.off .face,.deck.off .screen::before{opacity:0;transition:opacity .06s}
+.deck.off .screen::after{content:'';position:absolute;left:8%;right:8%;top:50%;height:4px;margin-top:-2px;background:#fff;box-shadow:0 0 12px #fff,0 0 4px #fff;animation:crtoff .5s ease-in forwards}
+@keyframes crtoff{0%{transform:scale(1,6);opacity:1}35%{transform:scale(1,1);opacity:1}75%{transform:scale(.03,1);opacity:1}100%{transform:scale(0,0);opacity:0}}
 .legs .arm{display:none}.willy .legs .arm{display:inline}
 .legs .ball{fill:#3b3646;stroke:#1d1a24;stroke-width:1.2}
 .willy .legs .joint{fill:#3b3646;stroke:#1d1a24}
@@ -140,15 +149,15 @@ a{color:var(--g)}
 <div id=room><canvas id=floor></canvas></div>
 
 <section id=menu>
- <div class="brand anton"><span>Bully</span><span>Billy</span></div>
+ <h1 class=brand aria-label="Bully Billy"><span class=px>BULLY</span><span class=px>BILLY</span></h1>
  <div class=stage><div class=deck id=menuDeck></div></div>
- <button id=play class=big>PLAY</button>
- <nav><button data-open=indexD>INDEX</button><button data-open=questsD>QUESTS</button><button data-open=settingsD>SETTINGS</button></nav>
+ <button id=play class=big aria-label=Play><span class=px>PLAY</span></button>
+ <nav><button data-open=indexD aria-label=Index><span class=px>INDEX</span></button><button data-open=questsD aria-label=Quests><span class=px>QUESTS</span></button><button data-open=settingsD aria-label=Settings><span class=px>SETTINGS</span></button></nav>
  <small id=menuStats></small>
 </section>
 
 <section id=game hidden>
- <svg id=cord aria-hidden=true><path/></svg><button id=plug aria-label="Pull the cord to quit" title="Pull the cord to quit"><i></i></button>
+ <svg id=cord aria-hidden=true><path/></svg><button id=plug aria-label="Pull the plug to quit" title="Pull the plug to quit"><svg viewBox="0 0 38 58"><defs><linearGradient id=plugBody x1=0 x2=1><stop offset=0 stop-color=#ffffff /><stop offset=.6 stop-color=#ececf0 /><stop offset=1 stop-color=#c9cbd2 /></linearGradient><linearGradient id=plugPin x1=0 x2=1><stop offset=0 stop-color=#f2f3f5 /><stop offset=.5 stop-color=#b8bcc4 /><stop offset=1 stop-color=#8a8f98 /></linearGradient></defs><rect class=boot x=14 y=0 width=10 height=9 rx=2 /><path class=body d="M12 7H26L33 30Q34 37 28 38H10Q4 37 5 30Z"/><path class=grip d="M11 14H27M10 19H28M9 24H29"/><rect class=pin x=10 y=37 width=5 height=19 rx=2.5 /><rect class=pin x=23 y=37 width=5 height=19 rx=2.5 /></svg></button>
  <div class=stage><div class=shadow id=shadow></div><div class=deck id=deck></div></div>
  <header><div id=exit aria-hidden=true></div><div id=score>0</div><div id=lv>LV 1</div></header>
  <div id=combo><div id=segs></div><b id=mult>×1</b><i id=drain></i></div>
@@ -182,7 +191,6 @@ a{color:var(--g)}
  <div class=rowx><span>Sound acting up?</span><button id=soundReset>Restart sound</button></div>
  <div class=rowx><span>Vibration</span><button id=haptics>On</button></div>
  <small id=hapticsNote hidden>iPhone browsers don't let websites vibrate, so tricks can't buzz here. Buttons give a small tick.</small>
- <div class=rowx><span>Stance</span><select id=stance><option value="1">Regular</option><option value="-1">Goofy</option></select></div>
  <h3>SKIN</h3><div id=skins></div>
  <h3>COLOR</h3><div id=colors></div>
  <h3>MOTION</h3><div id=status>Not started</div><div id=meter></div>
