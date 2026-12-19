@@ -39,14 +39,32 @@ function tapTick(){if(iosTap&&memory.haptics!==false)try{iosTap.click()}catch{}}
 addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{capture:true})
 
 // ---- Billy: a box with a screen, on two legs ----
-// Billy's faces are plain text on the screen, turned on their side: '(:' reads as a smile.
-// Willy, his evil brother, wears the same body with angry brows and a square grin.
-const FACES={'(:':-90,'(;':-90,'O:':-90,'0:':-90,'D:':-90,'B)':90,'X(':90}
-const BROWS=' \\ / \n'
-const WILLY={'(:':BROWS+' o o \nL___J','(;':BROWS+' o - \nL___J','O:':BROWS+' o o \n  O  ','0:':BROWS+' o o \n  0  ','D:':BROWS+' o o \n |_| ','B)':BROWS+'[=-=]\nL___J','X(':BROWS+' x x \n /~\\ '}
+// Billy's faces are blocky pixel art, like letters on an old monitor (16 x 11 cells).
+// Willy, his evil brother, wears the same body with angry pixel brows and a square grin.
+const EYES=['................','................','....##....##....','....##....##....','................','................']
+const SMILE=['..##........##..','...##......##...','....########....','................','................']
+const PIX={
+ '(:':[...EYES,...SMILE],
+ '(;':['................','................','....##..........','....##...####...','................','................',...SMILE],
+ 'O:':[...EYES,'......####......','.....#....#.....','.....#....#.....','......####......','................'],
+ '0:':['................','....##....##....','....##....##....','................','................','......####......','.....#....#.....','.....#....#.....','.....#....#.....','......####......','................'],
+ 'D:':[...EYES,'....########....','....########....','.....######.....','......####......','................'],
+ 'B)':['................','................','..############..','..#####..#####..','...###....###...','................',...SMILE],
+ 'X(':['................','...#.#....#.#...','....#......#....','...#.#....#.#...','................','................','....########....','...##......##...','..##........##..','................','................']}
+const BROWS=['.##..........##.','...##......##...','.....#....#.....']
+const GRIN=['..##........##..','..############..','...##########...','................','................']
+const WILLY={
+ '(:':[...BROWS,'....##....##....','....##....##....','................',...GRIN],
+ '(;':[...BROWS,'....##..........','....##...####...','................',...GRIN]}
 const skinOf=()=>memory.skin==='willy'?'willy':'billy'
-const faceText=t=>skinOf()==='willy'?(WILLY[t]||t):t
-const SIDES='<div class="side front"><div class=screen><span class=face>(:</span></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
+function pixels(t){
+ let rows=PIX[t]||PIX['(:']
+ if(skinOf()==='willy')rows=WILLY[t]||[...BROWS,...rows.slice(2).concat(['................','................']).slice(0,8)]
+ let d=''
+ rows.forEach((r,y)=>{for(let x=0;x<r.length;x++)if(r[x]==='#')d+=`M${x} ${y}h1v1h-1z`})
+ return `<svg viewBox="0 0 16 11" shape-rendering=crispEdges><path d="${d}"/></svg>`
+}
+const SIDES='<div class="side front"><div class=screen><span class=face></span></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
 function build(deck){
  deck.innerHTML=SIDES
  const stage=deck.parentElement,NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg')
@@ -130,10 +148,10 @@ const deck=$('#deck'),faceEl=deck.querySelector('.face')
 let faceTimer
 function face(text,ms=0){
  clearTimeout(faceTimer)
- faceEl.textContent=faceText(text);faceEl.style.transform=skinOf()==='willy'?'':`rotate(${FACES[text]??-90}deg)`
+ faceEl.innerHTML=pixels(text)
  if(ms)faceTimer=setTimeout(()=>face('(:'),ms)
 }
-function menuFace(){const m=$('#menuDeck .face');m.textContent=faceText('(:');m.style.transform=skinOf()==='willy'?'':'rotate(-90deg)'}
+function menuFace(){$('#menuDeck .face').innerHTML=pixels('(:')}
 face('(:');menuFace()
 // Quaternion (device frame) -> CSS matrix. CSS has y pointing down, so flip y.
 function matrix([w,x,y,z]){
