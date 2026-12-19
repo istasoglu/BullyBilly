@@ -32,6 +32,7 @@ export function makeSound({muted=()=>false}={}){
  function reset(){
    try{if(vox){clearInterval(vox.timer);vox.bus.disconnect();vox.babble.disconnect();vox.rate?.stop()}}catch{}
    try{master?.disconnect()}catch{}
+   if(song){clearInterval(song.timer);song=null}creakNode=null
    const old=A;A=null;vox=null;master=null;clips.clear();decoded.clear()
    try{old?.close()}catch{}
    unlock()
@@ -135,6 +136,14 @@ export function makeSound({muted=()=>false}={}){
    const s=A.createBufferSource(),f=A.createBiquadFilter(),g=A.createGain()
    s.buffer=b;f.type=type;f.frequency.value=freq;f.Q.value=q;g.gain.value=gain
    s.connect(f).connect(g).connect(master);s.start(at)
+ }
+ let creakNode=null,song=null
+ // A soft kick drum for the song, on its own bus.
+ function thudTo(at,dest){
+   const o=A.createOscillator(),g=A.createGain()
+   o.frequency.setValueAtTime(110,at);o.frequency.exponentialRampToValueAtTime(45,at+.12)
+   g.gain.setValueAtTime(.35,at);g.gain.exponentialRampToValueAtTime(.001,at+.16)
+   o.connect(g).connect(dest);o.start(at);o.stop(at+.18)
  }
  function thud(at,f0,f1,len,gain,type='sine'){
    const o=A.createOscillator(),g=A.createGain()
@@ -241,6 +250,100 @@ export function makeSound({muted=()=>false}={}){
      o.type='triangle';o.frequency.setValueAtTime(1500,t);o.frequency.exponentialRampToValueAtTime(900,t+.04)
      g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.0001,t+.06);o.connect(g).connect(master);o.start(t);o.stop(t+.07)
    },
+   // ---- the plug ----
+   // Grabbing it: a short rubbery snap.
+   grab(){
+     if(!ok())return
+     const t=A.currentTime,o=A.createOscillator(),g=A.createGain()
+     o.type='triangle';o.frequency.setValueAtTime(260,t);o.frequency.exponentialRampToValueAtTime(560,t+.05)
+     g.gain.setValueAtTime(.16,t);g.gain.exponentialRampToValueAtTime(.0001,t+.08);o.connect(g).connect(master);o.start(t);o.stop(t+.09)
+     noise(t,.03,{freq:3000,q:2,gain:.12,decay:2})
+   },
+   // While the cord is pulled: a rubber creak that rises the further it stretches.
+   creak(k,speed){
+     if(!ok())return
+     if(!creakNode){
+       const o=A.createOscillator(),f=A.createBiquadFilter(),g=A.createGain(),lfo=A.createOscillator(),lg=A.createGain()
+       o.type='sawtooth';f.type='bandpass';f.Q.value=6;g.gain.value=0
+       lfo.frequency.value=23;lg.gain.value=18;lfo.connect(lg).connect(o.frequency)
+       o.connect(f).connect(g).connect(master);o.start();lfo.start()
+       creakNode={o,f,g,lfo}
+     }
+     const t=A.currentTime,c=creakNode
+     c.o.frequency.setTargetAtTime(90+k*260,t,.03);c.f.frequency.setTargetAtTime(500+k*1400,t,.03)
+     c.g.gain.setTargetAtTime(Math.min(.09,.015+speed/9000)*(k>.05?1:0),t,.04)
+   },
+   creakStop(){
+     if(!creakNode)return
+     const c=creakNode;creakNode=null
+     try{const t=A.currentTime;c.g.gain.setTargetAtTime(0,t,.02);c.o.stop(t+.15);c.lfo.stop(t+.15)}catch{}
+   },
+   // Let go too soon: the cord springs back with a wobbly boing.
+   boing(k=1){
+     if(!ok())return
+     const t=A.currentTime,o=A.createOscillator(),g=A.createGain(),lfo=A.createOscillator(),lg=A.createGain()
+     o.type='sine';o.frequency.setValueAtTime(180,t);o.frequency.exponentialRampToValueAtTime(420,t+.08);o.frequency.exponentialRampToValueAtTime(300,t+.45)
+     lfo.frequency.value=16;lg.gain.value=40;lfo.connect(lg).connect(o.frequency)
+     g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.22*k+.05,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+.5)
+     o.connect(g).connect(master);o.start(t);o.stop(t+.52);lfo.start(t);lfo.stop(t+.52)
+   },
+   // ---- the rest of what the player touches ----
+   // Any button: a small plastic click.
+   ui(){
+     if(!ok())return
+     const t=A.currentTime,o=A.createOscillator(),g=A.createGain()
+     o.type='square';o.frequency.setValueAtTime(1500,t);o.frequency.exponentialRampToValueAtTime(900,t+.025)
+     g.gain.setValueAtTime(.05,t);g.gain.exponentialRampToValueAtTime(.0001,t+.035);o.connect(g).connect(master);o.start(t);o.stop(t+.04)
+   },
+   // A sheet sliding open or shut.
+   swoosh(up=true){
+     if(!ok())return
+     const t=A.currentTime,b=A.createBuffer(1,Math.ceil(A.sampleRate*.22),A.sampleRate),d=b.getChannelData(0)
+     for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*Math.sin(Math.PI*i/d.length)
+     const s=A.createBufferSource(),f=A.createBiquadFilter(),g=A.createGain()
+     s.buffer=b;f.type='bandpass';f.Q.value=1.4;f.frequency.setValueAtTime(up?500:1800,t);f.frequency.exponentialRampToValueAtTime(up?1800:500,t+.2);g.gain.value=.2
+     s.connect(f).connect(g).connect(master);s.start(t)
+   },
+   // Saving a clip: a camera shutter.
+   shutter(){
+     if(!ok())return
+     const t=A.currentTime;noise(t,.03,{freq:2500,q:1,gain:.4,decay:3});noise(t+.07,.05,{freq:1600,q:1,gain:.3,decay:3})
+   },
+   // Billy's feet hitting the floor as he gets up.
+   steps(){
+     if(!ok())return
+     const t=A.currentTime;thud(t,120,60,.07,.28,'triangle');thud(t+.13,105,55,.07,.24,'triangle')
+   },
+   // Picking a skin: the one picked says hi in his own voice.
+   hi(evil=false){say('hello',{gain:.85,rate:evil?.72:1})},
+   // ---- the menu's theme song: an original little chiptune loop ----
+   music(on){
+     if(!on||!A||muted()){if(song){clearInterval(song.timer);song.out.gain.setTargetAtTime(0,A.currentTime,.08);const o=song.out;setTimeout(()=>{try{o.disconnect()}catch{}},400);song=null}return}
+     if(song)return
+     if(A.state!=='running')return
+     const out=A.createGain();out.gain.value=0;out.connect(master);out.gain.setTargetAtTime(.55,A.currentTime,.4)
+     song={out,step:0,next:A.currentTime+.08}
+     const beat=60/132/2,mtof=m=>440*2**((m-69)/12)
+     const LEAD=[76,79,84,79,76,0,74,76, 72,76,81,76,72,0,71,72, 69,72,77,81,79,77,76,74, 74,79,83,86,83,0,79,0,
+                 76,79,84,79,76,0,74,76, 72,76,81,76,72,0,71,72, 69,72,77,81,79,77,76,74, 74,79,83,86,84,0,0,0]
+     const ROOT=[48,45,41,43]
+     const note=(m,at,len,type,gain)=>{const o=A.createOscillator(),g=A.createGain();o.type=type;o.frequency.value=mtof(m)
+       g.gain.setValueAtTime(.0001,at);g.gain.exponentialRampToValueAtTime(gain,at+.008);g.gain.exponentialRampToValueAtTime(.0001,at+len)
+       o.connect(g).connect(song.out);o.start(at);o.stop(at+len+.02)}
+     const tick=()=>{
+       if(!song)return
+       while(song.next<A.currentTime+.25){
+         const i=song.step%LEAD.length,at=song.next,bar=Math.floor(i/8)%4
+         if(LEAD[i])note(LEAD[i],at,beat*.9,'square',.05)
+         note(ROOT[bar]+(i%2?12:0),at,beat*.85,'triangle',.16)
+         if(i%2){const b=A.createBuffer(1,Math.ceil(A.sampleRate*.03),A.sampleRate),d=b.getChannelData(0);for(let j=0;j<d.length;j++)d[j]=(Math.random()*2-1)*(1-j/d.length)
+           const s=A.createBufferSource(),f=A.createBiquadFilter(),g=A.createGain();s.buffer=b;f.type='highpass';f.frequency.value=6000;g.gain.value=.07;s.connect(f).connect(g).connect(song.out);s.start(at)}
+         if(i%8===0)thudTo(at,song.out)
+         song.step++;song.next+=beat
+       }
+     }
+     tick();song.timer=setInterval(tick,60)
+   },
    // Billy's box knocking on the floor while he tumbles.
    bonk(k=1){
      if(!ok())return
@@ -253,7 +356,7 @@ export function makeSound({muted=()=>false}={}){
      o.frequency.value=880;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.05,t+.003);g.gain.exponentialRampToValueAtTime(.0001,t+.03)
      o.connect(g).connect(master);o.start(t);o.stop(t+.035)
    },
-   stop(){if(vox)voice(0)},
+   stop(){if(vox)voice(0);this.creakStop()},
  }
  // A whole clip of Billy, slightly varied each time.
  async function say(name,{gain=1,rate=1,at=0}={}){
