@@ -100,7 +100,7 @@ export const TUNE={
  FACE_UP:-.3,     // caught with the screen facing down more than this is a fail (on its edge is fine: the hand grabs it any way)
  COOL_MS:450,     // after a verdict, ignore the shaking that follows
  SYL_HI:.8, SYL_LO:.4, SYL_GAP:55, // shake syllables
- TAP_G:.12,       // a finger tap on the back jolts the phone this much toward the screen side
+ TAP_G:.45,       // a firm hit on the back jolts the phone this much toward the screen side (light taps don't count)
  TAP_GAP:[90,600],// two taps this far apart (ms) make Billy burp
  PUSH_DEAD:.12, PUSH_LEAK:.35, MAX_V0:8,
 }
