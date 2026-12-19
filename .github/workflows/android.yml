@@ -1,9 +1,12 @@
 name: Android app
 # Builds the Android app from this repo's files and publishes it as a GitHub release
-# whenever the app's version in android/AndroidManifest.xml changes.
+# whenever the app's version in android/AndroidManifest.xml changes. Pull requests
+# only build it, to check it still builds.
 on:
   push:
     branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
     paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 permissions:
@@ -50,7 +53,7 @@ jobs:
           "$b/apksigner" verify outputs/BullyBilly.apk
           unzip -l outputs/BullyBilly.apk | grep 'assets/web/index.html'
       - name: Publish the release
-        if: steps.ver.outputs.skip == 'false'
+        if: steps.ver.outputs.skip == 'false' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
           VER: ${{ steps.ver.outputs.ver }}
