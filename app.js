@@ -207,6 +207,7 @@ function standUp(){
  deck.classList.add('off')
  rag={t0:performance.now()-1400+650,last:performance.now(),x:dir*W*.35,y:H/2-W/2,vx:0,vy:0,a,va:0,bumps:9,rx:dir*W*.35,ry:H/2-W/2,ra:a}
  setTimeout(()=>{deck.classList.remove('off');sound.powerOn();face('D:',500)},300)
+ setTimeout(()=>sound.steps(),820)
 }
 function ragStep(t){
  const r=rag,W=deck.offsetWidth||200,H=deck.offsetHeight||W,dt=Math.min(.04,(t-r.last)/1000),age=(t-r.t0)/1000;r.last=t
@@ -323,6 +324,11 @@ drawFloor();addEventListener('resize',drawFloor)
 let lastTouch=0
 document.addEventListener('touchend',e=>{const t=e.timeStamp;if(t-lastTouch<350&&!e.target.closest?.('input,select,textarea'))e.preventDefault();lastTouch=t},{passive:false})
 for(const ev of ['gesturestart','gesturechange','dblclick'])document.addEventListener(ev,e=>e.preventDefault(),{passive:false})
+// Every button press clicks; the menu song starts with the first touch on the menu
+// (browsers only allow sound after one) and stops when a round begins.
+function menuMusic(){sound.music(!playing&&!$('#menu').hidden&&memory.music!==false)}
+document.addEventListener('pointerdown',e=>{const b=e.target.closest?.('button');if(b&&b.id!=='plug'&&b.id!=='play')sound.ui()},{capture:true})
+document.addEventListener('pointerup',()=>setTimeout(menuMusic,30),{capture:true})
 // Any touch wakes the sound if the browser put it to sleep (iPhone does this after calls,
 // other apps' audio or locking the screen). A touch is the only time it may.
 addEventListener('pointerdown',()=>sound.wake(),{capture:true})
@@ -475,13 +481,13 @@ async function keepAwake(on){
 
 // ---- screens ----
 function showMenu(){
- playing=false;$('#game').hidden=true;$('#menu').hidden=false;sound.stop();keepAwake(false)
+ playing=false;$('#game').hidden=true;$('#menu').hidden=false;sound.stop();keepAwake(false);menuMusic()
  const banked=game.fail();if(banked)memory.bestScore=Math.max(memory.bestScore||0,banked.score)
  const l=game.lvl,got=catalog.filter(t=>memory.book[t.name]).length
  $('#menuStats').textContent=`LV ${l.level} · ${got}/${catalog.length} tricks`+(memory.days?.count>1?` · ${memory.days.count} day streak`:'')
 }
 async function play(){
- sound.unlock()
+ sound.unlock();sound.music(false)
  await wake()
  game.daily();engine.reset();score=0;hud()
  $('#menu').hidden=true;$('#game').hidden=false;playing=true;keepAwake(true)
@@ -521,6 +527,7 @@ plugEl.addEventListener('pointerdown',e=>{
  if(P.gone)return
  e.preventDefault();sound.wake();try{plugEl.setPointerCapture(e.pointerId)}catch{}
  const [ax,ay]=sockAt();P.drag={ox:e.clientX-(ax+P.x),oy:e.clientY-(ay+P.y),t:e.timeStamp,px:P.x,py:P.y};P.moved=0;P.vx=P.vy=0
+ sound.grab()
 })
 plugEl.addEventListener('pointermove',e=>{
  if(!P.drag)return
@@ -529,18 +536,19 @@ plugEl.addEventListener('pointermove',e=>{
  const R=reach()*1.5,k=R*(1-Math.exp(-rd/R))/rd,nx=rx*k,ny=ry*k
  const dts=Math.max(.008,(e.timeStamp-P.drag.t)/1000);P.vx=(nx-P.x)/dts;P.vy=(ny-P.y)/dts;P.drag.t=e.timeStamp
  P.moved=Math.max(P.moved,rd);P.x=nx;P.y=ny
+ sound.creak(Math.min(1,Math.hypot(nx,ny)/reach()),Math.hypot(P.vx,P.vy))
  const armed=Math.hypot(nx,ny)>reach()*.8
  if(armed!==P.armed){P.armed=armed;plugEl.classList.toggle('armed',armed);if(armed){sound.stretch();tapTick()}}
 })
 function plugUp(){
  if(!P.drag)return
- P.drag=null
+ P.drag=null;sound.creakStop()
  if(P.armed){
    P.gone=1;P.spin=Math.atan2(-P.y,-P.x)*180/Math.PI+90;P.vx=P.x*5;P.vy=P.y*5-500
    // Everything goes dead: the screen switches off and Billy collapses, then back to the menu.
    sound.unplug();deck.classList.add('off');ragdoll(0,true);setTimeout(()=>{showMenu();plugReset()},1350)
  }else{
-   if(P.moved<8)toast(['PULL THE PLUG TO QUIT'])
+   if(P.moved<8)toast(['PULL THE PLUG TO QUIT']);else sound.boing(Math.min(1,Math.hypot(P.x,P.y-22)/reach()))
    P.vx*=.6;P.vy*=.6
  }
 }
@@ -551,8 +559,8 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.stop(
 
 // ---- sheets ----
 const el=(tag,text,cls)=>{const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e}
-document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{sound.unlock();fill(b.dataset.open);$('#'+b.dataset.open).showModal()})
-document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close())
+document.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{sound.unlock();fill(b.dataset.open);$('#'+b.dataset.open).showModal();sound.swoosh(true)})
+document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>{b.closest('dialog').close();sound.swoosh(false)})
 function fill(id){
  game.daily()
  if(id==='indexD'){
@@ -567,8 +575,8 @@ function fill(id){
    $('#quests').replaceChildren(...memory.quests.list.map(q=>{const d=el('div',(q.done?'✓ ':'○ ')+q.text,q.done?'done':'');d.append(el('span',q.have+'/'+q.goal));return d}))
  }
  if(id==='settingsD'){
-   $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On';$('#hapticsNote').hidden=!iosTap
-   $('#skins').replaceChildren(...[['billy','Billy'],['willy','Willy (evil)']].map(([k,n])=>{const b=el('button',n);b.classList.toggle('on',skinOf()===k);b.onclick=()=>{memory.skin=k;save();hud();face('(:');menuFace();fill('settingsD')};return b}))
+   $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On';$('#music').textContent=memory.music===false?'Off':'On';$('#hapticsNote').hidden=!iosTap
+   $('#skins').replaceChildren(...[['billy','Billy'],['willy','Willy (evil)']].map(([k,n])=>{const b=el('button',n);b.classList.toggle('on',skinOf()===k);b.onclick=()=>{memory.skin=k;save();hud();face('(:');menuFace();fill('settingsD');sound.hi(k==='willy')};return b}))
    const open=game.unlocked().length
    $('#colors').replaceChildren(...COLORS.map(([name,c,lvl],i)=>{const b=el('button',i<open?'':lvl);b.title=name;b.style.background=c==='rainbow'?'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)':c;b.disabled=i>=open;b.classList.toggle('on',(memory.color||0)===i);b.onclick=()=>{memory.color=i;save();hud();fill('settingsD')};return b}))
    if(lastSample<0&&!listening)$('#status').textContent='Starts when you press Play'
@@ -576,6 +584,7 @@ function fill(id){
 }
 $('#soundReset').onclick=()=>{sound.reset();setTimeout(()=>sound.tick(),120);toast(['SOUND RESTARTED'])}
 $('#sound').onclick=()=>{memory.mute=!memory.mute;save();if(!memory.mute){sound.unlock();sound.tick()}else sound.stop();fill('settingsD')}
+$('#music').onclick=()=>{memory.music=memory.music===false;save();menuMusic();fill('settingsD')}
 $('#haptics').onclick=()=>{memory.haptics=memory.haptics===false;save();buzz(30);fill('settingsD')}
 
 // ---- recorder: raw readings of real moves, saved as a file to share ----
@@ -601,6 +610,7 @@ function clipLog(kind,d){
  while(clipEvs.length&&t-clipEvs[0][0]>CLIP_MS)clipEvs.shift()
 }
 $('#clip').onclick=()=>{
+ sound.shutter()
  if(clipRows.length<30){toast(['NOTHING TO CLIP YET']);return}
  const t0=clipRows[0][0],at=t=>Math.round((t-t0)*10)/10
  const evs=clipEvs.filter(e=>e[0]>=t0)
