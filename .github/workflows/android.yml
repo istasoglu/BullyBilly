@@ -32,7 +32,7 @@ jobs:
         if: steps.ver.outputs.skip == 'false'
         run: |
           set -euo pipefail
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" < <(yes 2>/dev/null) >/dev/null
           b="$ANDROID_HOME/build-tools/36.0.0"; jar="$ANDROID_HOME/platforms/android-36/android.jar"; o=outputs/android
           rm -rf "$o"; mkdir -p "$o/classes" "$o/dex" "$o/assets/web/voice"
           for f in index.html app.js motion.js sound.js game.js icon.png icon-192.png apple-touch-icon.png favicon-32.png Anton-Regular.ttf manifest.webmanifest; do cp "$f" "$o/assets/web/"; done
