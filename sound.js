@@ -216,6 +216,31 @@ export function makeSound({muted=()=>false}={}){
      s.start(t,Math.random()*.05);s.stop(t+len+.02);lfo.start(t);lfo.stop(t+len+.02)
      thud(t,110,70,.12,.25)
    },
+   // Starting a run: Billy's screen powers on with a rising chirp, then he says hi.
+   powerOn(){
+     if(!ok())return
+     const t=A.currentTime+.01
+     thud(t,70,48,.16,.45)
+     ;[[392,.05],[523,.11],[784,.17]].forEach(([f,d])=>{
+       const o=A.createOscillator(),g=A.createGain();o.type='square';o.frequency.value=f
+       g.gain.setValueAtTime(.0001,t+d);g.gain.exponentialRampToValueAtTime(.09,t+d+.005);g.gain.exponentialRampToValueAtTime(.0001,t+d+.09)
+       o.connect(g).connect(master);o.start(t+d);o.stop(t+d+.1)})
+     say('hello',{gain:.8,at:.26})
+   },
+   // Pulling the cord out: a pop, then the screen winding down.
+   unplug(){
+     if(!ok())return
+     const t=A.currentTime+.005
+     noise(t,.04,{freq:2400,q:1.2,gain:.5,type:'bandpass',decay:2})
+     thud(t+.02,620,70,.38,.22,'square');thud(t,140,60,.1,.4)
+   },
+   // The cord stretched far enough: a tight little click.
+   stretch(){
+     if(!ok())return
+     const t=A.currentTime,o=A.createOscillator(),g=A.createGain()
+     o.type='triangle';o.frequency.setValueAtTime(1500,t);o.frequency.exponentialRampToValueAtTime(900,t+.04)
+     g.gain.setValueAtTime(.12,t);g.gain.exponentialRampToValueAtTime(.0001,t+.06);o.connect(g).connect(master);o.start(t);o.stop(t+.07)
+   },
    // Billy's box knocking on the floor while he tumbles.
    bonk(k=1){
      if(!ok())return
