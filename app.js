@@ -42,7 +42,8 @@ addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{ca
 // Billy's faces are plain text on the screen, turned on their side: '(:' reads as a smile.
 // Willy, his evil brother, wears the same body with angry brows and a square grin.
 const FACES={'(:':-90,'(;':-90,'O:':-90,'0:':-90,'D:':-90,'B)':90,'X(':90}
-const WILLY={'(:':'[:<','(;':'[;<','O:':'O:<','0:':'0:<','D:':'D:<','B)':'B)','X(':'X('}
+const BROWS='\\   /\n'
+const WILLY={'(:':BROWS+' o o \nL___J','(;':BROWS+' o - \nL___J','O:':BROWS+' o o \n  O  ','0:':BROWS+' o o \n  0  ','D:':BROWS+' o o \n |_| ','B)':BROWS+'[=-=]\nL___J','X(':BROWS+' x x \n /~\\ '}
 const skinOf=()=>memory.skin==='willy'?'willy':'billy'
 const faceText=t=>skinOf()==='willy'?(WILLY[t]||t):t
 const SIDES='<div class="side front"><div class=screen><span class=face>(:</span></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
@@ -129,10 +130,10 @@ const deck=$('#deck'),faceEl=deck.querySelector('.face')
 let faceTimer
 function face(text,ms=0){
  clearTimeout(faceTimer)
- faceEl.textContent=faceText(text);faceEl.style.transform=`rotate(${FACES[text]??-90}deg)`
+ faceEl.textContent=faceText(text);faceEl.style.transform=skinOf()==='willy'?'':`rotate(${FACES[text]??-90}deg)`
  if(ms)faceTimer=setTimeout(()=>face('(:'),ms)
 }
-function menuFace(){const m=$('#menuDeck .face');m.textContent=faceText('(:');m.style.transform='rotate(-90deg)'}
+function menuFace(){const m=$('#menuDeck .face');m.textContent=faceText('(:');m.style.transform=skinOf()==='willy'?'':'rotate(-90deg)'}
 face('(:');menuFace()
 // Quaternion (device frame) -> CSS matrix. CSS has y pointing down, so flip y.
 function matrix([w,x,y,z]){
