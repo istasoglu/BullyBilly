@@ -42,7 +42,7 @@ addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{ca
 // Billy's faces are plain text on the screen, turned on their side: '(:' reads as a smile.
 // Willy, his evil brother, wears the same body with angry brows and a square grin.
 const FACES={'(:':-90,'(;':-90,'O:':-90,'0:':-90,'D:':-90,'B)':90,'X(':90}
-const BROWS='\\   /\n'
+const BROWS=' \\ / \n'
 const WILLY={'(:':BROWS+' o o \nL___J','(;':BROWS+' o - \nL___J','O:':BROWS+' o o \n  O  ','0:':BROWS+' o o \n  0  ','D:':BROWS+' o o \n |_| ','B)':BROWS+'[=-=]\nL___J','X(':BROWS+' x x \n /~\\ '}
 const skinOf=()=>memory.skin==='willy'?'willy':'billy'
 const faceText=t=>skinOf()==='willy'?(WILLY[t]||t):t
