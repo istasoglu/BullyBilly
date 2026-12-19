@@ -1,11 +1,12 @@
 <!doctype html>
 <html lang=en><head>
-<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name=theme-color content="#000000"><meta name=apple-mobile-web-app-capable content=yes>
 <meta name=apple-mobile-web-app-title content=Billy><link rel=preload as=font href=Anton-Regular.ttf crossorigin><title>Bully Billy</title><link rel=manifest href=manifest.webmanifest><link rel=apple-touch-icon href=icon.png><link rel=icon href=icon.png>
 <style>
 @font-face{font-family:Anton;src:url('Anton-Regular.ttf') format('truetype');font-display:swap}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+html,body{touch-action:manipulation;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none}
 :root{color-scheme:dark;--g:#a6e22e;--ink:#2a333a;--red:#ff3b3b;--dim:#8fa197;--panel:#0b100e;font:15px ui-monospace,Menlo,monospace;background:#000;color:var(--g)}
 body{margin:0;user-select:none;-webkit-user-select:none;overscroll-behavior:none;overflow:hidden}
 button{cursor:pointer;background:none;color:inherit;font:inherit;border:0;padding:12px;border-radius:14px}
@@ -17,11 +18,8 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 
 /* Background: Billy's own dark room with a green grid floor */
 #room{position:fixed;inset:0;z-index:-2;overflow:hidden;background-color:#e8e8e3;background-image:linear-gradient(#2a333a33 2px,transparent 2px),linear-gradient(90deg,#2a333a33 2px,transparent 2px),linear-gradient(transparent 70%,#00000014);background-size:58px 58px,58px 58px,100% 56%;background-repeat:repeat,repeat,no-repeat;background-position:center bottom 44%,center top,0 0}
-#room::after{content:'';position:absolute;left:-400%;right:-400%;bottom:0;height:3000px;transform:perspective(900px) rotateX(55deg);transform-origin:bottom;
- background-color:#d3dadb;background-image:linear-gradient(#26303a80 3px,transparent 3px),linear-gradient(90deg,#26303a80 3px,transparent 3px);background-size:90px 90px;
- -webkit-mask-image:linear-gradient(to top,#000 25%,transparent 70%);mask-image:linear-gradient(to top,#000 25%,transparent 70%);animation:roll 6s linear infinite}
 #room::before{content:'';position:absolute;left:0;right:0;bottom:0;height:44.2%;background:#d3dadb;box-shadow:0 -3px 0 #2a333a55,0 -14px 18px -8px #00000022}
-@keyframes roll{to{background-position:0 48px}}
+#floor{position:absolute;left:0;bottom:0;width:100%;height:44.2%;display:block}
 
 /* Billy: a white cube with a black monitor screen, on two chunky jointed legs */
 .stage{perspective:1100px;display:grid;place-items:center;position:relative}
@@ -125,10 +123,9 @@ select{background:#1b2821;color:var(--g);font:inherit;border:0;padding:10px;bord
 #colors{display:flex;flex-wrap:wrap;gap:10px}#colors button{width:34px;height:34px;border-radius:50%;padding:0;font-size:11px;color:#000}#colors button.on{outline:2px solid #fff;outline-offset:3px}#colors button:disabled{opacity:.25;color:#fff}
 #meter{font:12px ui-monospace,Menlo,monospace;color:var(--dim)}
 a{color:var(--g)}
-@media(prefers-reduced-motion:reduce){#room::after{animation:none}}
 </style></head>
 <body>
-<div id=room></div>
+<div id=room><canvas id=floor></canvas></div>
 
 <section id=menu>
  <div class="brand anton"><span>Bully</span><span>Billy</span></div>

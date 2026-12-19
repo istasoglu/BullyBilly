@@ -12,8 +12,14 @@ export function makeSound({muted=()=>false}={}){
  const clips=new Map(),decoded=new Map()
  const ok=()=>A&&!muted()&&!document.hidden
 
+ // iPhone: play through the silent switch, like a game, instead of going quiet.
+ function session(){try{if(navigator.audioSession&&navigator.audioSession.type!=='playback')navigator.audioSession.type='playback'}catch{}}
+ session()
  function unlock(){
-   try{A??=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});A.resume()}catch{}
+   session()
+   try{A??=new (window.AudioContext||window.webkitAudioContext)({latencyHint:'interactive'});if(A.state!=='running')A.resume()}catch{}
+   // A silent blip inside the tap is what really turns sound on in iPhone Safari.
+   try{const b=A.createBuffer(1,1,A.sampleRate),s=A.createBufferSource();s.buffer=b;s.connect(A.destination);s.start(0)}catch{}
    if(A&&!master){
      master=A.createDynamicsCompressor();master.threshold.value=-10;master.ratio.value=4;master.attack.value=.002;master.release.value=.12
      master.connect(A.destination)
@@ -22,6 +28,7 @@ export function makeSound({muted=()=>false}={}){
  }
  // Throw the whole sound system away and start a fresh one, for when a browser
  // (Safari on iPhone, mostly) leaves it stuck, silent or crackling.
+ function wake(){if(!A)return unlock();if(A.state!=='running'){session();try{A.resume()}catch{}}}
  function reset(){
    try{if(vox){clearInterval(vox.timer);vox.bus.disconnect();vox.babble.disconnect();vox.rate?.stop()}}catch{}
    try{master?.disconnect()}catch{}
@@ -136,7 +143,7 @@ export function makeSound({muted=()=>false}={}){
    o.connect(g).connect(master);o.start(at);o.stop(at+len+.02)
  }
  return {
-   unlock,reset,live,cut,ready,
+   unlock,reset,wake,live,cut,ready,
    get ctx(){return A},
    // Takeoff: a short square pip the moment Billy leaves the hand.
    pip(){
