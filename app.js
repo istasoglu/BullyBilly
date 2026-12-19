@@ -185,9 +185,11 @@ const live=$('#live'),hint=$('#hint')
 // Hit too hard: Billy is knocked flying, tumbles, bounces on the floor with
 // floppy legs, then picks himself back up.
 let rag=null
-function ragdoll(g){
+function ragdoll(g,limp=false){
  if(reduce.matches)return
  const W=deck.offsetWidth||200,k=Math.min(1.6,Math.max(.7,(g||8)/9)),dir=Math.random()<.5?-1:1
+ // Unplugged: no kick, he just goes limp and keels over.
+ if(limp){rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*.4,vy:-W*.8,a:0,va:dir*4.5,bumps:0};return}
  rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*(1.6+Math.random())*k,vy:-W*(4+Math.random()*2)*k,a:0,va:dir*(9+Math.random()*7)*k,bumps:0}
 }
 function ragStep(t){
@@ -498,7 +500,7 @@ function plugStep(t){
  }
  plugDraw()
 }
-function plugReset(){Object.assign(P,{x:0,y:22,vx:0,vy:0,drag:null,armed:false,gone:0,spin:0});plugEl.classList.remove('armed');plugEl.style.visibility=''}
+function plugReset(){deck.classList.remove('off');rag=null;Object.assign(P,{x:0,y:22,vx:0,vy:0,drag:null,armed:false,gone:0,spin:0});plugEl.classList.remove('armed');plugEl.style.visibility=''}
 plugEl.addEventListener('pointerdown',e=>{
  if(P.gone)return
  e.preventDefault();sound.wake();try{plugEl.setPointerCapture(e.pointerId)}catch{}
@@ -519,7 +521,8 @@ function plugUp(){
  P.drag=null
  if(P.armed){
    P.gone=1;P.spin=Math.atan2(-P.y,-P.x)*180/Math.PI+90;P.vx=P.x*5;P.vy=P.y*5-500
-   sound.unplug();face('X(',600);setTimeout(()=>{showMenu();plugReset()},420)
+   // Everything goes dead: the screen switches off and Billy collapses, then back to the menu.
+   sound.unplug();deck.classList.add('off');ragdoll(0,true);setTimeout(()=>{showMenu();plugReset()},1350)
  }else{
    if(P.moved<8)toast(['PULL THE PLUG TO QUIT'])
    P.vx*=.6;P.vy*=.6

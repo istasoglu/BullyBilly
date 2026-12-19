@@ -72,6 +72,9 @@ nav button{font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.08em;backgrou
 #plug .pin{fill:url(#plugPin);stroke:#6d727b;stroke-width:1}
 #plug .boot{fill:#2c2f2d}
 #plug.armed .body{fill:#e8432e;stroke:#8f2015}#plug.armed .grip{stroke:#ff9a8a}
+.deck.off .face,.deck.off .screen::before{opacity:0;transition:opacity .06s}
+.deck.off .screen::after{content:'';position:absolute;left:8%;right:8%;top:50%;height:4px;margin-top:-2px;background:#fff;box-shadow:0 0 12px #fff,0 0 4px #fff;animation:crtoff .5s ease-in forwards}
+@keyframes crtoff{0%{transform:scale(1,6);opacity:1}35%{transform:scale(1,1);opacity:1}75%{transform:scale(.03,1);opacity:1}100%{transform:scale(0,0);opacity:0}}
 .legs .arm{display:none}.willy .legs .arm{display:inline}
 .legs .ball{fill:#3b3646;stroke:#1d1a24;stroke-width:1.2}
 .willy .legs .joint{fill:#3b3646;stroke:#1d1a24}
