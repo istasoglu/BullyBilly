@@ -10,7 +10,7 @@ const android=window.BillyAndroid
 if(android)$('#getApp')?.remove()
 
 // ---- memory (same key as before, so levels and tricks carry over) ----
-let memory={total:0,best:0,book:{},combo:0,stance:1,mute:false,haptics:true}
+let memory={total:0,best:0,book:{},combo:0,mute:false,haptics:true}
 try{Object.assign(memory,JSON.parse(localStorage.pip3))}catch{}
 function save(){try{localStorage.pip3=JSON.stringify(memory)}catch{}}
 const game=new Game(memory,save)
@@ -187,7 +187,7 @@ function matrix([w,x,y,z]){
 
 // ---- the live loop: every sensor reading flows straight into sound and picture ----
 let now={phase:'hold',q:[1,0,0,0],spin:0,g:1},playing=false,score=0
-const engine=new Engine({on:event,live:s=>{now=s;sound.live(s)},mirror:memory.stance===-1?-1:1})
+const engine=new Engine({on:event,live:s=>{now=s;sound.live(s)},mirror:1})
 const live=$('#live'),hint=$('#hint')
 // Hit too hard: Billy is knocked flying, tumbles, bounces on the floor with
 // floppy legs, then picks himself back up.
@@ -559,7 +559,6 @@ function fill(id){
  }
  if(id==='settingsD'){
    $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On';$('#hapticsNote').hidden=!iosTap
-   $('#stance').value=String(memory.stance===-1?-1:1)
    $('#skins').replaceChildren(...[['billy','Billy'],['willy','Willy (evil)']].map(([k,n])=>{const b=el('button',n);b.classList.toggle('on',skinOf()===k);b.onclick=()=>{memory.skin=k;save();hud();face('(:');menuFace();fill('settingsD')};return b}))
    const open=game.unlocked().length
    $('#colors').replaceChildren(...COLORS.map(([name,c,lvl],i)=>{const b=el('button',i<open?'':lvl);b.title=name;b.style.background=c==='rainbow'?'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)':c;b.disabled=i>=open;b.classList.toggle('on',(memory.color||0)===i);b.onclick=()=>{memory.color=i;save();hud();fill('settingsD')};return b}))
@@ -569,12 +568,11 @@ function fill(id){
 $('#soundReset').onclick=()=>{sound.reset();setTimeout(()=>sound.tick(),120);toast(['SOUND RESTARTED'])}
 $('#sound').onclick=()=>{memory.mute=!memory.mute;save();if(!memory.mute){sound.unlock();sound.tick()}else sound.stop();fill('settingsD')}
 $('#haptics').onclick=()=>{memory.haptics=memory.haptics===false;save();buzz(30);fill('settingsD')}
-$('#stance').onchange=e=>{memory.stance=+e.target.value;engine.mirror=memory.stance===-1?-1:1;save()}
 
 // ---- recorder: raw readings of real moves, saved as a file to share ----
 const recHead=kind=>[
  '# BullyBilly motion '+kind+' v1',
- `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=${memory.stance===-1?-1:1} tune=${JSON.stringify(TUNE)}`,
+ `# apple=${apple?1:0} map=${map.join(' ')} signs=${signs.join(' ')} stance=1 tune=${JSON.stringify(TUNE)}`,
  't,ax,ay,az,lx,ly,lz,ra,rb,rg,ob,og']
 const evRow=(t,kind,d)=>['#ev',t,kind,d.name||'',d.why||'',d.g!=null?d.g.toFixed(2):d.peak!=null?d.peak.toFixed(2):'',d.air!=null?Math.round(d.air):'',d.angles?d.angles.map(Math.round).join(' '):''].join(',')
 const stamp16=()=>new Date().toISOString().slice(0,16).replace(/[:T]/g,'-')
