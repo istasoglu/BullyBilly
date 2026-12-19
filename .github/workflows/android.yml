@@ -1,0 +1,68 @@
+name: Android app
+# Builds the Android app from this repo's files and publishes it as a GitHub release
+# whenever the app's version in android/AndroidManifest.xml changes. Pull requests
+# only build it, to check it still builds.
+on:
+  push:
+    branches: [main]
+    paths: ['android/**', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip if this version is already released
+        id: ver
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(grep -o 'android:versionName="[^"]*"' android/AndroidManifest.xml | cut -d'"' -f2)
+          echo "ver=$ver" >> "$GITHUB_OUTPUT"
+          if gh release view "v$ver" >/dev/null 2>&1; then echo "skip=true" >> "$GITHUB_OUTPUT"; else echo "skip=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Build and sign
+        if: steps.ver.outputs.skip == 'false'
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" < <(yes 2>/dev/null) >/dev/null
+          b="$ANDROID_HOME/build-tools/36.0.0"; jar="$ANDROID_HOME/platforms/android-36/android.jar"; o=outputs/android
+          rm -rf "$o"; mkdir -p "$o/classes" "$o/dex" "$o/assets/web/voice"
+          for f in index.html app.js motion.js sound.js game.js icon.png icon-192.png apple-touch-icon.png favicon-32.png Anton-Regular.ttf manifest.webmanifest; do cp "$f" "$o/assets/web/"; done
+          cp voice/* "$o/assets/web/voice/"
+          "$b/aapt2" compile --dir android/res -o "$o/res.zip"
+          "$b/aapt2" link -I "$jar" --manifest android/AndroidManifest.xml -o "$o/base.apk" "$o/res.zip"
+          (cd "$o" && zip -qr base.apk assets)
+          javac -encoding UTF-8 -source 8 -target 8 -Xlint:-options -classpath "$jar" -d "$o/classes" android/Billy.java
+          jar cf "$o/code.jar" -C "$o/classes" .
+          "$b/d8" --release --min-api 26 --lib "$jar" --output "$o/dex" "$o/code.jar"
+          (cd "$o/dex" && zip -q ../base.apk classes.dex)
+          "$b/zipalign" -f 4 "$o/base.apk" "$o/aligned.apk"
+          # A fresh key made for this build only. It is never saved or uploaded.
+          export KEYPASS=$(openssl rand -hex 24)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/billy.p12" -storetype PKCS12 -alias billy -keyalg RSA -keysize 3072 -validity 12000 -dname "CN=Bully Billy" -storepass:env KEYPASS -keypass:env KEYPASS
+          "$b/apksigner" sign --ks "$RUNNER_TEMP/billy.p12" --ks-pass env:KEYPASS --out outputs/BullyBilly.apk "$o/aligned.apk"
+          rm -f "$RUNNER_TEMP/billy.p12"
+          "$b/apksigner" verify outputs/BullyBilly.apk
+          unzip -l outputs/BullyBilly.apk | grep 'assets/web/index.html'
+      - name: Publish the release
+        if: steps.ver.outputs.skip == 'false' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VER: ${{ steps.ver.outputs.ver }}
+        run: |
+          cat > notes.md <<NOTES
+          Bully Billy $VER for Android.
+
+          **If you installed an earlier version, uninstall it first.** This build is signed with a new key, and Android will not install it over the old app.
+
+          The app now opens the live game at https://bullybilly.vercel.app, so it stays up to date with the website, and falls back to the copy inside the app when you are offline. This also fixes the black screen in earlier versions.
+          NOTES
+          gh release create "v$VER" outputs/BullyBilly.apk --title "Bully Billy $VER for Android" --notes-file notes.md --latest
