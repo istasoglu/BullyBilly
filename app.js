@@ -458,6 +458,7 @@ function fill(id){
    if(lastSample<0&&!listening)$('#status').textContent='Starts when you press Play'
  }
 }
+$('#soundReset').onclick=()=>{sound.reset();setTimeout(()=>sound.tick(),120);toast(['SOUND RESTARTED'])}
 $('#sound').onclick=()=>{memory.mute=!memory.mute;save();if(!memory.mute){sound.unlock();sound.tick()}else sound.stop();fill('settingsD')}
 $('#haptics').onclick=()=>{memory.haptics=memory.haptics===false;save();buzz(30);fill('settingsD')}
 $('#stance').onchange=e=>{memory.stance=+e.target.value;engine.mirror=memory.stance===-1?-1:1;save()}
