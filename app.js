@@ -199,6 +199,15 @@ function ragdoll(g,limp=false){
  if(limp){rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*.4,vy:-W*.8,a:0,va:dir*4.5,bumps:0};return}
  rag={t0:performance.now(),last:performance.now(),x:0,y:0,vx:dir*W*(1.6+Math.random())*k,vy:-W*(4+Math.random()*2)*k,a:0,va:dir*(9+Math.random()*7)*k,bumps:0}
 }
+// Start of a round: Billy lies where he fell last time, screen dark, then his
+// screen switches on with the start sound and he gets back on his feet.
+function standUp(){
+ if(reduce.matches){sound.powerOn();return}
+ const W=deck.offsetWidth||200,H=deck.offsetHeight||W,dir=Math.random()<.5?-1:1,a=dir*Math.PI/2
+ deck.classList.add('off')
+ rag={t0:performance.now()-1400+650,last:performance.now(),x:dir*W*.35,y:H/2-W/2,vx:0,vy:0,a,va:0,bumps:9,rx:dir*W*.35,ry:H/2-W/2,ra:a}
+ setTimeout(()=>{deck.classList.remove('off');sound.powerOn();face('D:',500)},300)
+}
 function ragStep(t){
  const r=rag,W=deck.offsetWidth||200,H=deck.offsetHeight||W,dt=Math.min(.04,(t-r.last)/1000),age=(t-r.t0)/1000;r.last=t
  if(age<1.4){
@@ -477,7 +486,7 @@ async function play(){
  game.daily();engine.reset();score=0;hud()
  $('#menu').hidden=true;$('#game').hidden=false;playing=true;keepAwake(true)
  hint.classList.remove('warn');hint.textContent='Start flat, screen up'
- plugReset();sound.powerOn()
+ plugReset();standUp()
  if(!memory.seenHow)$('#how').hidden=false
 }
 $('#play').onclick=play
