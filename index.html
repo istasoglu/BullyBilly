@@ -49,15 +49,20 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 
 /* Menu */
 #menu{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(28px,env(safe-area-inset-top)) 22px max(26px,env(safe-area-inset-bottom))}
-.brand{display:flex;flex-direction:column;align-items:center;line-height:.86;font-size:min(22vw,11dvh);color:#fff;text-shadow:0 .05em 0 #000,0 0 .25em var(--g);-webkit-text-stroke:.03em #000;paint-order:stroke fill}
-.brand span:last-child{color:var(--g)}
+.brand{position:relative;display:flex;margin:0;flex-direction:column;align-items:center;gap:min(2.2vw,1.2dvh);margin-top:max(8px,env(safe-area-inset-top));padding:min(5vw,2.6dvh) min(7vw,3.6dvh);background:#1d2126;border:min(2.4vw,1.3dvh) solid #fbfbf8;border-radius:16px;box-shadow:0 0 0 1.5px #8d929b,0 5px 0 #c2c5cb;font-size:min(10vw,5.4dvh);color:var(--g)}
+.brand::before{content:'';position:absolute;left:10px;top:9px;width:16px;height:4px;border-radius:1px;background:#e8423a}
+.brand .px:first-child{color:#eeeee9}
+.brand .px svg{filter:drop-shadow(0 0 .09em currentColor)}
+.px svg{display:block;height:1em;width:auto;fill:currentColor;shape-rendering:crispEdges;overflow:visible}
 #menu .stage{flex:1;min-height:0}
 #menu .deck{--w:min(30vw,14dvh,150px)}
-.big{font:400 min(13vw,58px)/1 Anton,Impact,sans-serif;letter-spacing:.06em;color:#000;background:var(--g);width:min(84vw,360px);padding:16px 0 13px;border-radius:18px;box-shadow:0 6px 0 #5f8a14,0 0 36px #a6e22e55}
-.big:active{transform:translateY(4px);box-shadow:0 2px 0 #1f7a3e}
+.big{display:grid;place-items:center;font-size:min(10vw,44px);color:var(--g);background:#1d2126;width:min(84vw,360px);padding:20px 0;border:7px solid #fbfbf8;border-radius:18px;box-shadow:0 0 0 1.5px #8d929b,0 6px 0 #c2c5cb}
+.big .px svg{filter:drop-shadow(0 0 .08em var(--g))}
+.big:active{transform:translateY(4px);box-shadow:0 0 0 1.5px #8d929b,0 2px 0 #c2c5cb}
 nav{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(84vw,360px);margin-top:14px}
-nav button{font:400 18px/1 Anton,Impact,sans-serif;letter-spacing:.08em;background:#111a15;border:1.5px solid #24392c;padding:14px 0 12px;color:var(--g)}
-#menuStats{margin-top:12px;text-align:center;min-height:1.5em;color:var(--ink)}
+nav button{display:grid;place-items:center;font-size:15px;background:linear-gradient(#ffffff,#e9e9ed);border:1.5px solid #8d929b;padding:15px 0;color:#1d2126;box-shadow:0 4px 0 #c2c5cb;border-radius:12px}
+nav button:active{transform:translateY(3px);box-shadow:0 1px 0 #c2c5cb}
+#menuStats{margin-top:12px;text-align:center;min-height:1.5em;color:#3d434b;font:700 12px ui-monospace,Menlo,monospace;letter-spacing:1px}
 
 /* Play */
 #game header{position:absolute;top:0;left:0;right:0;padding:max(14px,env(safe-area-inset-top)) 16px 0;display:grid;grid-template-columns:52px 1fr 52px;align-items:center;z-index:2}
@@ -144,10 +149,10 @@ a{color:var(--g)}
 <div id=room><canvas id=floor></canvas></div>
 
 <section id=menu>
- <div class="brand anton"><span>Bully</span><span>Billy</span></div>
+ <h1 class=brand aria-label="Bully Billy"><span class=px>BULLY</span><span class=px>BILLY</span></h1>
  <div class=stage><div class=deck id=menuDeck></div></div>
- <button id=play class=big>PLAY</button>
- <nav><button data-open=indexD>INDEX</button><button data-open=questsD>QUESTS</button><button data-open=settingsD>SETTINGS</button></nav>
+ <button id=play class=big aria-label=Play><span class=px>PLAY</span></button>
+ <nav><button data-open=indexD aria-label=Index><span class=px>INDEX</span></button><button data-open=questsD aria-label=Quests><span class=px>QUESTS</span></button><button data-open=settingsD aria-label=Settings><span class=px>SETTINGS</span></button></nav>
  <small id=menuStats></small>
 </section>
 
