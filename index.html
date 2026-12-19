@@ -16,17 +16,11 @@ small,p{color:var(--dim);line-height:1.55;font-size:13px}
 section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 
 /* Background: Billy's own dark room with a green grid floor */
-#room{position:fixed;inset:0;background:linear-gradient(#f2f3f6 0%,#e7eaee 52%,#c9d0d2 100%);z-index:-2;overflow:hidden}
+#room{position:fixed;inset:0;z-index:-2;overflow:hidden;background-color:#e8e8e3;background-image:linear-gradient(#2a333a33 2px,transparent 2px),linear-gradient(90deg,#2a333a33 2px,transparent 2px),linear-gradient(transparent 70%,#00000014);background-size:58px 58px,58px 58px,100% 56%;background-repeat:repeat,repeat,no-repeat;background-position:center bottom 44%,center top,0 0}
 #room::after{content:'';position:absolute;left:-400%;right:-400%;bottom:0;height:3000px;transform:perspective(900px) rotateX(55deg);transform-origin:bottom;
  background-color:#d3dadb;background-image:linear-gradient(#26303a80 3px,transparent 3px),linear-gradient(90deg,#26303a80 3px,transparent 3px);background-size:90px 90px;
  -webkit-mask-image:linear-gradient(to top,#000 25%,transparent 70%);mask-image:linear-gradient(to top,#000 25%,transparent 70%);animation:roll 6s linear infinite}
-#room i{position:absolute;bottom:52%;display:block;box-shadow:inset -10px 0 0 #00000022}
-#room i:nth-child(1){left:4%;width:15%;height:9%;background:#e07a2c}
-#room i:nth-child(2){left:26%;width:5%;height:7%;background:#d9683a}
-#room i:nth-child(3){left:60%;width:13%;height:16%;background:#1f6670}
-#room i:nth-child(4){left:80%;width:7%;height:6%;background:#e89a3c}
-#room i:nth-child(5){left:88%;width:10%;height:12%;background:#1a5a63}
-#room::before{content:'';position:absolute;left:0;right:0;bottom:44%;height:9%;background:linear-gradient(transparent,#c9d0d299)}
+#room::before{content:'';position:absolute;left:0;right:0;bottom:0;height:44.2%;background:#d3dadb;box-shadow:0 -3px 0 #2a333a55,0 -14px 18px -8px #00000022}
 @keyframes roll{to{background-position:0 48px}}
 
 /* Billy: a white cube with a black monitor screen, on two chunky jointed legs */
@@ -44,16 +38,16 @@ section{position:fixed;inset:0;height:100dvh;overflow:hidden}
 .side.bottom{transform:rotateX(-90deg) translateZ(calc(var(--h)/2));background:#bdbdc4}
 .screen{position:absolute;inset:13% 8% 11% 9%;border-radius:2%;background:#1d2126;box-shadow:inset 0 0 0 1px #00000080,inset 0 2px 8px #000a;display:grid;place-items:center;overflow:hidden}
 .screen::before{content:'';position:absolute;left:4%;top:4%;width:9%;height:2.6%;background:#e8423a;border-radius:1px;opacity:.9}
-.face{width:78%;height:78%;overflow:visible;transition:transform .12s}
-.face *{fill:none;stroke:var(--g);stroke-width:6.5;stroke-linecap:round;stroke-linejoin:round}
-.face .dot{fill:var(--g);stroke:none}
-.face .solid{fill:var(--g)}
+.face{display:block;width:80%;color:var(--g);filter:drop-shadow(0 0 calc(var(--w)*.018) color-mix(in srgb,var(--g) 60%,transparent));user-select:none}
+.face svg{display:block;width:100%;height:auto;fill:currentColor}
+.willy .face{color:#ff4a2e;filter:drop-shadow(0 0 calc(var(--w)*.018) #ff4a2e99)}
+.willy .screen::before{background:#ff4a2e}
 .legs{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;overflow:visible;z-index:0}
 .legs .bone{fill:#f1f1f4;stroke:#8d929b;stroke-width:1.5;stroke-linejoin:round}
 .legs .joint{fill:#fafafc;stroke:#8d929b;stroke-width:1.5}
 .legs .foot{fill:#e4e4ea;stroke:#7f848d;stroke-width:1.5;stroke-linejoin:round}
 .shadow{position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(#1c2a3366,transparent 70%);pointer-events:none}
-.rainbow .face{animation:hue 3s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
+.rainbow:not(.willy) .face{animation:hue 3s linear infinite}@keyframes hue{to{filter:hue-rotate(360deg)}}
 
 /* Menu */
 #menu{display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(28px,env(safe-area-inset-top)) 22px max(26px,env(safe-area-inset-bottom))}
@@ -127,13 +121,14 @@ dialog button{background:#1b2821;color:var(--g);font-size:14px;margin:3px 0}
 .list span{color:var(--dim)}.list .locked{color:#3c4a42}.list .done{color:var(--g)}
 #trickList{max-height:56dvh;overflow:auto}
 select{background:#1b2821;color:var(--g);font:inherit;border:0;padding:10px;border-radius:12px}
+#skins{display:flex;gap:10px;margin-bottom:6px}#skins button{flex:1;border:1.5px solid #24392c;background:#111a15;font-weight:700}#skins button.on{outline:2px solid #fff;outline-offset:2px}
 #colors{display:flex;flex-wrap:wrap;gap:10px}#colors button{width:34px;height:34px;border-radius:50%;padding:0;font-size:11px;color:#000}#colors button.on{outline:2px solid #fff;outline-offset:3px}#colors button:disabled{opacity:.25;color:#fff}
 #meter{font:12px ui-monospace,Menlo,monospace;color:var(--dim)}
 a{color:var(--g)}
 @media(prefers-reduced-motion:reduce){#room::after{animation:none}}
 </style></head>
 <body>
-<div id=room><i></i><i></i><i></i><i></i><i></i></div>
+<div id=room></div>
 
 <section id=menu>
  <div class="brand anton"><span>Bully</span><span>Billy</span></div>
@@ -174,9 +169,11 @@ a{color:var(--g)}
 <dialog id=questsD><header><h2>QUESTS</h2><button data-close>Done</button></header><div id=stats></div><h3>TODAY</h3><div id=quests class=list></div></dialog>
 <dialog id=settingsD><header><h2>SETTINGS</h2><button data-close>Done</button></header>
  <div class=rowx><span>Sound</span><button id=sound>On</button></div>
+ <div class=rowx><span>Sound acting up?</span><button id=soundReset>Restart sound</button></div>
  <div class=rowx><span>Vibration</span><button id=haptics>On</button></div>
  <small id=hapticsNote hidden>iPhone browsers don't let websites vibrate, so tricks can't buzz here. Buttons give a small tick.</small>
  <div class=rowx><span>Stance</span><select id=stance><option value="1">Regular</option><option value="-1">Goofy</option></select></div>
+ <h3>SKIN</h3><div id=skins></div>
  <h3>COLOR</h3><div id=colors></div>
  <h3>MOTION</h3><div id=status>Not started</div><div id=meter></div>
  <div class=rowx><span>Record my moves</span><button id=recStart>Start</button></div>

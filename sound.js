@@ -20,6 +20,17 @@ export function makeSound({muted=()=>false}={}){
    }
    for(const n of ['fly','hello','shake','pet','poke','ouch','trick','drop','tap'])ready(n)
  }
+ // Throw the whole sound system away and start a fresh one, for when a browser
+ // (Safari on iPhone, mostly) leaves it stuck, silent or crackling.
+ function reset(){
+   try{if(vox){clearInterval(vox.timer);vox.bus.disconnect();vox.babble.disconnect();vox.rate?.stop()}}catch{}
+   try{master?.disconnect()}catch{}
+   const old=A;A=null;vox=null;master=null;clips.clear();decoded.clear()
+   try{old?.close()}catch{}
+   unlock()
+ }
+ // Coming back to the page, wake the sound up if the browser put it to sleep.
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&A&&A.state!=='running')try{A.resume()}catch{}})
  function clip(name){
    if(!clips.has(name))clips.set(name,fetch('./voice/'+name+'.wav').then(r=>{if(!r.ok)throw Error(name);return r.arrayBuffer()})
      .then(b=>A.decodeAudioData(b)).catch(()=>{clips.delete(name);return null}))
@@ -125,7 +136,7 @@ export function makeSound({muted=()=>false}={}){
    o.connect(g).connect(master);o.start(at);o.stop(at+len+.02)
  }
  return {
-   unlock,live,cut,ready,
+   unlock,reset,live,cut,ready,
    get ctx(){return A},
    // Takeoff: a short square pip the moment Billy leaves the hand.
    pip(){

@@ -39,17 +39,32 @@ function tapTick(){if(iosTap&&memory.haptics!==false)try{iosTap.click()}catch{}}
 addEventListener('pointerup',e=>{if(e.target?.closest?.('button'))tapTick()},{capture:true})
 
 // ---- Billy: a box with a screen, on two legs ----
-// Billy's faces, drawn in lime on the screen (viewBox 100 x 80).
-const EYES='<circle class=dot cx=32 cy=30 r=6.5 /><circle class=dot cx=68 cy=30 r=6.5 />',SMILE='<path d="M28 50Q50 70 72 50"/>'
-const FACES={
- '(:':EYES+SMILE,
- '(;':'<circle class=dot cx=32 cy=30 r=6.5 /><path d="M60 32Q68 24 76 32"/>'+SMILE,
- 'O:':EYES+'<circle cx=50 cy=57 r=9 />',
- '0:':'<circle class=dot cx=32 cy=26 r=5 /><circle class=dot cx=68 cy=26 r=5 /><ellipse cx=50 cy=56 rx=7 ry=11 />',
- 'D:':'<circle class=dot cx=33 cy=25 r=4.5 /><circle class=dot cx=67 cy=25 r=4.5 /><path class=solid d="M32 46L68 46Q68 72 50 72Q32 72 32 46Z"/>',
- 'B)':'<rect class=solid x=17 y=21 width=29 height=15 rx=4 /><rect class=solid x=54 y=21 width=29 height=15 rx=4 /><path d="M46 26L54 26"/><path d="M28 50Q50 72 72 50"/>',
- 'X(':'<path d="M25 23L39 37M39 23L25 37M61 23L75 37M75 23L61 37"/><path d="M30 64Q50 48 70 64"/>'}
-const SIDES='<div class="side front"><div class=screen><svg class=face viewBox="0 0 100 80"></svg></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
+// Billy's faces are blocky pixel art, like letters on an old monitor (16 x 11 cells).
+// Willy, his evil brother, wears the same body with angry pixel brows and a square grin.
+const EYES=['................','................','....##....##....','....##....##....','................','................']
+const SMILE=['..##........##..','...##......##...','....########....','................','................']
+const PIX={
+ '(:':[...EYES,...SMILE],
+ '(;':['................','................','....##..........','....##...####...','................','................',...SMILE],
+ 'O:':[...EYES,'......####......','.....#....#.....','.....#....#.....','......####......','................'],
+ '0:':['................','....##....##....','....##....##....','................','................','......####......','.....#....#.....','.....#....#.....','.....#....#.....','......####......','................'],
+ 'D:':[...EYES,'....########....','....########....','.....######.....','......####......','................'],
+ 'B)':['................','................','..############..','..#####..#####..','...###....###...','................',...SMILE],
+ 'X(':['................','...#.#....#.#...','....#......#....','...#.#....#.#...','................','................','....########....','...##......##...','..##........##..','................','................']}
+const BROWS=['.##..........##.','...##......##...','.....#....#.....']
+const GRIN=['..##........##..','..############..','...##########...','................','................']
+const WILLY={
+ '(:':[...BROWS,'....##....##....','....##....##....','................',...GRIN],
+ '(;':[...BROWS,'....##..........','....##...####...','................',...GRIN]}
+const skinOf=()=>memory.skin==='willy'?'willy':'billy'
+function pixels(t){
+ let rows=PIX[t]||PIX['(:']
+ if(skinOf()==='willy')rows=WILLY[t]||[...BROWS,...rows.slice(2).concat(['................','................']).slice(0,8)]
+ let d=''
+ rows.forEach((r,y)=>{for(let x=0;x<r.length;x++)if(r[x]==='#')d+=`M${x} ${y}h1v1h-1z`})
+ return `<svg viewBox="0 0 16 11" shape-rendering=crispEdges><path d="${d}"/></svg>`
+}
+const SIDES='<div class="side front"><div class=screen><span class=face></span></div></div><div class="side back"></div><div class="side left"></div><div class="side right"></div><div class="side top"></div><div class="side bottom"></div>'
 function build(deck){
  deck.innerHTML=SIDES
  const stage=deck.parentElement,NS='http://www.w3.org/2000/svg',svg=document.createElementNS(NS,'svg')
@@ -133,10 +148,11 @@ const deck=$('#deck'),faceEl=deck.querySelector('.face')
 let faceTimer
 function face(text,ms=0){
  clearTimeout(faceTimer)
- faceEl.innerHTML=FACES[text]||FACES['(:']
+ faceEl.innerHTML=pixels(text)
  if(ms)faceTimer=setTimeout(()=>face('(:'),ms)
 }
-face('(:');$('#menuDeck .face').innerHTML=FACES['(:']
+function menuFace(){$('#menuDeck .face').innerHTML=pixels('(:')}
+face('(:');menuFace()
 // Quaternion (device frame) -> CSS matrix. CSS has y pointing down, so flip y.
 function matrix([w,x,y,z]){
  const r00=1-2*(y*y+z*z),r01=2*(x*y-w*z),r02=2*(x*z+w*y)
@@ -310,6 +326,7 @@ function hud(){
  $('#score').textContent=score
  const c=COLORS[memory.color||0]?.[1];document.documentElement.style.setProperty('--g',c==='rainbow'?'#a6e22e':c)
  document.documentElement.classList.toggle('rainbow',c==='rainbow')
+ document.documentElement.classList.toggle('willy',skinOf()==='willy')
 }
 function frame(){
  if(playing){render();comboBar()}
@@ -435,11 +452,13 @@ function fill(id){
  if(id==='settingsD'){
    $('#sound').textContent=memory.mute?'Off':'On';$('#haptics').textContent=memory.haptics===false?'Off':'On';$('#hapticsNote').hidden=!iosTap
    $('#stance').value=String(memory.stance===-1?-1:1)
+   $('#skins').replaceChildren(...[['billy','Billy'],['willy','Willy (evil)']].map(([k,n])=>{const b=el('button',n);b.classList.toggle('on',skinOf()===k);b.onclick=()=>{memory.skin=k;save();hud();face('(:');menuFace();fill('settingsD')};return b}))
    const open=game.unlocked().length
    $('#colors').replaceChildren(...COLORS.map(([name,c,lvl],i)=>{const b=el('button',i<open?'':lvl);b.title=name;b.style.background=c==='rainbow'?'conic-gradient(red,yellow,lime,cyan,blue,magenta,red)':c;b.disabled=i>=open;b.classList.toggle('on',(memory.color||0)===i);b.onclick=()=>{memory.color=i;save();hud();fill('settingsD')};return b}))
    if(lastSample<0&&!listening)$('#status').textContent='Starts when you press Play'
  }
 }
+$('#soundReset').onclick=()=>{sound.reset();setTimeout(()=>sound.tick(),120);toast(['SOUND RESTARTED'])}
 $('#sound').onclick=()=>{memory.mute=!memory.mute;save();if(!memory.mute){sound.unlock();sound.tick()}else sound.stop();fill('settingsD')}
 $('#haptics').onclick=()=>{memory.haptics=memory.haptics===false;save();buzz(30);fill('settingsD')}
 $('#stance').onchange=e=>{memory.stance=+e.target.value;engine.mirror=memory.stance===-1?-1:1;save()}
