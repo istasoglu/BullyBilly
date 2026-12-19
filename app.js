@@ -71,9 +71,12 @@ function build(deck){
  svg.setAttribute('class','legs')
  const mk=c=>{const e=document.createElementNS(NS,'path');e.setAttribute('class',c);svg.append(e);return e}
  const feet=[-1,1].map(side=>({side,thigh:mk('bone'),shin:mk('bone'),knee:mk('joint'),foot:mk('foot'),x:null,y:null,step:null}))
+ // Arms: only Willy shows them (CSS hides them on Billy).
+ const ball=()=>{const e=document.createElementNS(NS,'circle');e.setAttribute('class','arm ball');svg.append(e);return e}
+ const arms=[-1,1].map(side=>{const up=mk('bone arm'),fore=mk('bone arm');return {side,up,fore,sh:ball(),el:ball(),hand:ball(),x:null,y:null}})
  let sh=stage.querySelector('.shadow');if(!sh){sh=document.createElement('div');sh.className='shadow';stage.prepend(sh)}
  stage.prepend(svg)
- return {deck,stage,svg,feet,sh,last:0}
+ return {deck,stage,svg,feet,arms,sh,last:0}
 }
 const menuBilly=build($('#menuDeck')),gameBilly=build($('#deck'))
 // Rotation (device frame) as three screen columns: where Billy's own x, y and z
@@ -130,6 +133,20 @@ function pose(B,q,lift,phase,vz,t,ex=0,ey=0,roll=0){
    f.knee.setAttribute('d',block(kx,ky,T*.62,Math.atan2(ky-hip[1],kx-hip[0])))
    const fl=W*.3,fh=W*.11,x0=f.x-f.side*fl*.35,x1=f.x+f.side*fl*.65
    f.foot.setAttribute('d',`M${x0.toFixed(1)} ${f.y.toFixed(1)}L${x1.toFixed(1)} ${f.y.toFixed(1)}L${(x1-f.side*fl*.08).toFixed(1)} ${(f.y-fh).toFixed(1)}L${x0.toFixed(1)} ${(f.y-fh).toFixed(1)}Z`)
+ }
+ // Willy's arms: two bones from each side of the box, elbows out, hands that lag
+ // behind the body, hang low when held, fly up in the air and flop when knocked over.
+ if(B.arms&&document.documentElement.classList.contains('willy'))for(const a of B.arms){
+   const La=W*.62,shp=at(a.side*W*.5,-H*.02,0)
+   const want=phase==='air'?[a.side*W*.42,-H*.42]:phase==='rag'?[a.side*W*.3,L*.6]:[a.side*W*.34,H*.38+Math.sin(t/420+a.side)*W*.03]
+   if(a.x===null){a.x=shp[0]+want[0];a.y=shp[1]+want[1]}
+   const k=1-Math.exp(-dt/(phase==='rag'?.12:.07));a.x+=(shp[0]+want[0]-a.x)*k;a.y+=(shp[1]+want[1]-a.y)*k
+   let d=Math.hypot(a.x-shp[0],a.y-shp[1]);if(d>La*.98){const q=La*.98/d;a.x=shp[0]+(a.x-shp[0])*q;a.y=shp[1]+(a.y-shp[1])*q;d=La*.98}
+   const mx=(shp[0]+a.x)/2,my=(shp[1]+a.y)/2,h=Math.sqrt(Math.max(0,(La/2)**2-(d/2)**2))
+   let nx=-(a.y-shp[1])/(d||1),ny=(a.x-shp[0])/(d||1);if(nx*a.side<0){nx=-nx;ny=-ny}
+   const ex2=mx+nx*h,ey2=my+ny*h,T=W*.12
+   a.up.setAttribute('d',bone(shp,[ex2,ey2],T,T*.9));a.fore.setAttribute('d',bone([ex2,ey2],[a.x,a.y],T*.9,T*.8))
+   for(const [c,x,y,r] of [[a.sh,...shp,W*.085],[a.el,ex2,ey2,W*.08],[a.hand,a.x,a.y,W*.1]]){c.setAttribute('cx',x.toFixed(1));c.setAttribute('cy',y.toFixed(1));c.setAttribute('r',r.toFixed(1))}
  }
  const sw=W*1.6,s=Math.max(.35,1-Math.max(lift,-ey)/(W*1.4))
  sh.style.width=sw+'px';sh.style.height=W*.3+'px'
@@ -355,7 +372,7 @@ function hud(){
  document.documentElement.classList.toggle('willy',skinOf()==='willy')
 }
 function frame(){
- if(playing){render();comboBar()}
+ if(playing){render();comboBar();plugStep(performance.now())}
  else if(!$('#menu').hidden)idle(performance.now())
  particles()
  if(rec){const s=Math.floor((performance.now()-rec.t0)/1000);$('#recTime').textContent=Math.floor(s/60)+':'+String(s%60).padStart(2,'0');$('#recCount').textContent=rec.moves
@@ -446,15 +463,70 @@ function showMenu(){
  $('#menuStats').textContent=`LV ${l.level} · ${got}/${catalog.length} tricks`+(memory.days?.count>1?` · ${memory.days.count} day streak`:'')
 }
 async function play(){
+ sound.unlock()
  await wake()
  game.daily();engine.reset();score=0;hud()
  $('#menu').hidden=true;$('#game').hidden=false;playing=true;keepAwake(true)
  hint.classList.remove('warn');hint.textContent='Start flat, screen up'
+ plugReset();sound.powerOn()
  if(!memory.seenHow)$('#how').hidden=false
 }
 $('#play').onclick=play
 $('#gotIt').onclick=()=>{$('#how').hidden=true;memory.seenHow=true;save();sound.unlock()}
-$('#exit').onclick=showMenu
+// ---- quitting: pull the cord out of the socket in the corner ----
+// A tap does nothing. Drag the plug and the cord stretches like rubber; past a point
+// the plug turns red and letting go unplugs Billy. Let go sooner and it springs back.
+const plugEl=$('#plug'),cordEl=$('#cord path'),sockEl=$('#exit')
+const P={x:0,y:22,vx:0,vy:0,drag:null,armed:false,gone:0,last:0,moved:0}
+const reach=()=>Math.min(190,innerHeight*.22)
+function sockAt(){const r=sockEl.getBoundingClientRect?.()||{left:16,top:20,width:34,height:34};return [r.left+r.width/2,r.top+r.height/2]}
+function plugDraw(){
+ const [ax,ay]=sockAt(),x=ax+P.x,y=ay+P.y,d=Math.hypot(P.x,P.y)
+ if(P.gone){cordEl.setAttribute('d','')}else{
+   const slack=Math.max(0,70-d),mx=(ax+x)/2,my=(ay+y)/2+slack*.6+5
+   cordEl.setAttribute('d',`M${ax.toFixed(1)} ${ay.toFixed(1)}Q${mx.toFixed(1)} ${my.toFixed(1)} ${x.toFixed(1)} ${(y-4).toFixed(1)}`)
+   cordEl.style.strokeWidth=Math.max(1.8,5.5-d/reach()*3.2).toFixed(2)}
+ const ang=P.gone?P.spin:Math.atan2(-P.y,-P.x)*180/Math.PI+90
+ plugEl.style.transform=`translate(${x.toFixed(1)}px,${y.toFixed(1)}px) rotate(${ang.toFixed(1)}deg)`
+}
+function plugStep(t){
+ const dt=Math.min(.04,P.last?(t-P.last)/1000:1/60);P.last=t
+ if(P.gone){P.vy+=2600*dt;P.x+=P.vx*dt;P.y+=P.vy*dt;P.spin+=P.vx*dt*.8}
+ else if(!P.drag){
+   const ax=-260*P.x-9*P.vx,ay=-260*(P.y-22)-9*P.vy
+   P.vx+=ax*dt;P.vy+=ay*dt;P.x+=P.vx*dt;P.y+=P.vy*dt
+ }
+ plugDraw()
+}
+function plugReset(){Object.assign(P,{x:0,y:22,vx:0,vy:0,drag:null,armed:false,gone:0,spin:0});plugEl.classList.remove('armed');plugEl.style.visibility=''}
+plugEl.addEventListener('pointerdown',e=>{
+ if(P.gone)return
+ e.preventDefault();sound.wake();try{plugEl.setPointerCapture(e.pointerId)}catch{}
+ const [ax,ay]=sockAt();P.drag={ox:e.clientX-(ax+P.x),oy:e.clientY-(ay+P.y),t:e.timeStamp,px:P.x,py:P.y};P.moved=0;P.vx=P.vy=0
+})
+plugEl.addEventListener('pointermove',e=>{
+ if(!P.drag)return
+ const [ax,ay]=sockAt(),rx=e.clientX-P.drag.ox-ax,ry=e.clientY-P.drag.oy-ay,rd=Math.hypot(rx,ry)||1
+ // Rubber: the further you pull, the harder it pulls back.
+ const R=reach()*1.5,k=R*(1-Math.exp(-rd/R))/rd,nx=rx*k,ny=ry*k
+ const dts=Math.max(.008,(e.timeStamp-P.drag.t)/1000);P.vx=(nx-P.x)/dts;P.vy=(ny-P.y)/dts;P.drag.t=e.timeStamp
+ P.moved=Math.max(P.moved,rd);P.x=nx;P.y=ny
+ const armed=Math.hypot(nx,ny)>reach()*.8
+ if(armed!==P.armed){P.armed=armed;plugEl.classList.toggle('armed',armed);if(armed){sound.stretch();tapTick()}}
+})
+function plugUp(){
+ if(!P.drag)return
+ P.drag=null
+ if(P.armed){
+   P.gone=1;P.spin=Math.atan2(-P.y,-P.x)*180/Math.PI+90;P.vx=P.x*5;P.vy=P.y*5-500
+   sound.unplug();face('X(',600);setTimeout(()=>{showMenu();plugReset()},420)
+ }else{
+   if(P.moved<8)toast(['PULL THE CORD TO QUIT'])
+   P.vx*=.6;P.vy*=.6
+ }
+}
+plugEl.addEventListener('pointerup',plugUp);plugEl.addEventListener('pointercancel',plugUp)
+plugEl.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();showMenu()}})
 deck.parentElement.addEventListener('pointerdown',()=>{if(!playing)return;sound.unlock();sound.say('poke',{gain:.7});face('(;',700);buzz(12,140)})
 document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.stop();else if(playing)keepAwake(true)})
 
