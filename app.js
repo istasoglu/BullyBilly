@@ -521,7 +521,7 @@ function plugUp(){
    P.gone=1;P.spin=Math.atan2(-P.y,-P.x)*180/Math.PI+90;P.vx=P.x*5;P.vy=P.y*5-500
    sound.unplug();face('X(',600);setTimeout(()=>{showMenu();plugReset()},420)
  }else{
-   if(P.moved<8)toast(['PULL THE CORD TO QUIT'])
+   if(P.moved<8)toast(['PULL THE PLUG TO QUIT'])
    P.vx*=.6;P.vy*=.6
  }
 }
